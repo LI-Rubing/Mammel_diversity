@@ -1,0 +1,395 @@
+/* =====================================================================
+   全局变量：配色与面板宽度。要改整体风格，只需要改这里
+   ===================================================================== */
+:root {
+  --bg: #f3ede1;      /* 页面底色（米色纸张） */
+  --ink: #2b2a26;     /* 主文字色 */
+  --muted: #8a8374;   /* 次要文字色 */
+  --line: #d8cfbc;    /* 分割线、边框 */
+  --paper: #fbf8f1;   /* 面板底色、国家边界线颜色 */
+  --accent: #b5532a;  /* 强调色（悬停、当前层级） */
+  --ocean: #e9e4d6;   /* 地图背景（海洋） */
+  --panel-w: 420px;   /* 右侧面板展开后的宽度 */
+  /* IUCN 保护等级颜色：卡片、统计图、树的叶子共用 */
+  --iucn-LC: #5f8f4e; --iucn-NT: #8c9a2e; --iucn-VU: #c98a0a; --iucn-EN: #d9742b; --iucn-CR: #c0392b;
+  --iucn-EW: #7a3b69; --iucn-EX: #333;    --iucn-DD: #8a8374; --iucn-NE: #b8b09c;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+
+/* body 纵向排列：顶栏在上，主体（地图+面板）占满剩余高度 */
+body {
+  display: flex; flex-direction: column;
+  background: var(--bg); color: var(--ink);
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+/* =====================================================================
+   顶栏与面包屑
+   ===================================================================== */
+#topbar {
+  display: flex; align-items: baseline; gap: 32px;
+  padding: 14px 28px; border-bottom: 1px solid var(--line);
+}
+#topbar h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: .04em; }
+#topbar small { font-size: 12px; color: var(--muted); font-weight: 400; letter-spacing: .24em; margin-left: 6px; }
+#breadcrumb { font-size: 14px; color: var(--muted); flex: 1; }
+#tree-explore {
+  display: flex; align-items: center; gap: 7px; align-self: center; padding: 6px 14px 6px 11px;
+  border: 1px solid var(--accent); border-radius: 16px; background: transparent; color: var(--accent);
+  font: inherit; font-size: 13px; cursor: pointer;
+}
+#tree-explore:hover, #tree-explore.on { background: var(--accent); color: #fff; }
+#breadcrumb a { color: var(--ink); cursor: pointer; border-bottom: 1px dotted var(--muted); } /* 可点击的上级层级 */
+#breadcrumb a:hover { color: var(--accent); }
+#breadcrumb .sep { margin: 0 8px; }
+#breadcrumb .cur { color: var(--accent); }   /* 当前所在层级（不可点击） */
+
+/* =====================================================================
+   主体布局：左边地图自适应宽度，右边面板固定宽度
+   ===================================================================== */
+#layout { flex: 1; display: flex; min-height: 0; }  /* min-height:0 让子元素能在 flex 中正确滚动 */
+#map-wrap { position: relative; flex: 1; min-width: 0; background: var(--ocean); overflow: hidden; }   /* hidden：避免定位在容器外的提示框把整页撑出滚动条 */
+#map { width: 100%; height: 100%; display: block; }
+
+/* 右侧面板：默认宽度 0 + overflow:hidden = 隐藏；
+   给 body 加上 country-view 类后宽度过渡到 --panel-w，实现"滑出"动画。
+   地图区域是 flex:1，会自动被挤窄，而 main.js 里的 ResizeObserver 会让地图跟着重新适配。 */
+#panel {
+  width: 0; overflow: hidden; flex: none;
+  background: var(--paper); border-left: 1px solid var(--line);
+  transition: width .6s cubic-bezier(.4, 0, .2, 1);
+  display: flex; flex-direction: column;
+}
+body.country-view #panel { width: var(--panel-w); }
+/* 内容固定最小宽度，面板在收起/展开动画过程中文字不会因为变窄而反复换行 */
+#panel > * { min-width: var(--panel-w); }
+
+/* 面板头部 */
+#panel-head {
+  display: flex; justify-content: space-between; align-items: flex-start;
+  padding: 20px 24px 8px;
+}
+#panel-title { margin: 0; font-size: 22px; }
+#panel-sub { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+#panel-close {
+  border: 0; background: none; font-size: 26px; line-height: 1; color: var(--muted); cursor: pointer;
+}
+#panel-close:hover { color: var(--accent); }
+
+/* 标签页：Species / Charts。当前标签记在 #panel 的 data-tab 属性上（由 country_charts.js 设置） */
+#tabs { display: flex; gap: 22px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+#tabs button {
+  font: inherit; font-size: 14px; color: var(--muted); background: none; border: 0; cursor: pointer;
+  padding: 8px 0 9px; border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+#tabs button:hover { color: var(--ink); }
+#tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+/* 两个标签页的内容区：各自占满剩余高度，只显示当前的一个 */
+#species-view, #charts-view { flex: 1; min-height: 0; flex-direction: column; }
+#species-view { display: flex; }
+#charts-view { display: none; }
+#panel[data-tab="charts"] #species-view { display: none; }
+#panel[data-tab="charts"] #charts-view { display: flex; }
+
+/* 搜索框 + 筛选框 */
+#toolbar { display: flex; gap: 10px; padding: 10px 24px 14px; border-bottom: 1px solid var(--line); }
+#toolbar input, #toolbar select {
+  font: inherit; font-size: 14px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink);
+}
+#toolbar input { flex: 1; min-width: 0; }   /* 搜索框占满剩余宽度，筛选框保持自身宽度 */
+#toolbar input:focus, #toolbar select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+
+/* =====================================================================
+   动物卡片列表：#cards 是唯一的滚动区域（overflow-y:auto）
+   ===================================================================== */
+#cards { flex: 1; overflow-y: auto; padding: 16px 24px 32px; display: flex; flex-direction: column; gap: 14px; }
+.card {
+  flex: none;   /* 防止卡片在 flex 容器里被压缩变形 */
+  background: #fff; border: 1px solid var(--line); border-radius: 10px;
+  transition: box-shadow .2s, border-color .2s;
+}
+.card:hover { box-shadow: 0 4px 14px rgba(60, 50, 30, .12); }
+.card.open { border-color: var(--accent); box-shadow: 0 4px 14px rgba(60, 50, 30, .12); }
+/* 卡片头部（始终可见，点击展开/收起） */
+.card-head { display: flex; align-items: center; gap: 14px; padding: 12px; cursor: pointer; border-radius: 10px; }
+.card-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.card .chev { flex: none; color: var(--muted); font-size: 22px; line-height: 1; transition: transform .2s; }
+.card.open .chev { transform: rotate(90deg); color: var(--accent); }
+
+/* 展开的详情 */
+.card .detail { display: none; border-top: 1px dashed var(--line); padding: 4px 16px 14px; font-size: 13px; line-height: 1.55; cursor: default; }
+.card.open .detail { display: block; }
+.detail section { margin-top: 12px; }
+.detail h4 { margin: 0 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.detail p { margin: 0 0 4px; }
+.detail .note { color: var(--muted); font-size: 12px; }
+.detail .warn { color: var(--accent); }
+.detail .cite { font-size: 12px; color: var(--muted); }
+.detail .flags { color: var(--muted); }
+.detail a { color: var(--accent); text-decoration: none; white-space: nowrap; }
+.detail a:hover { text-decoration: underline; }
+.detail summary { cursor: pointer; color: var(--accent); font-size: 12px; margin-bottom: 4px; }
+/* 分类链：左侧阶元名，右侧名称 */
+.detail .tax { display: grid; grid-template-columns: max-content 1fr; gap: 1px 12px; margin: 0; }
+.detail .tax dt { color: var(--muted); font-size: 12px; }
+.detail .tax dd { margin: 0; }
+/* 大洲/国家/生物地理区小标签 */
+.detail .lbl { margin: 6px 0 3px; font-size: 12px; color: var(--muted); }
+.detail .chips { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 6px; }
+.detail .chip { padding: 1px 9px; border-radius: 10px; background: #efe8d8; font-size: 12px; }
+.detail .chip.alt { background: transparent; border: 1px solid var(--line); color: var(--muted); }
+.detail .chip.unc { background: transparent; border: 1px dashed var(--muted); color: var(--muted); }
+.detail .chip.cur { background: var(--accent); color: #fff; }
+.detail .subs { margin: 4px 0 0; padding-left: 18px; font-size: 12px; max-height: 180px; overflow-y: auto; }
+/* 卡片头部：图标 + 名称 + 保护等级刻度条 */
+.card .thumb {
+  flex: none; width: 46px; height: 46px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: 24px;
+}
+.card-head .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+.card .name {
+  font-size: 15px; font-weight: 600; line-height: 1.25;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.card .badges { display: flex; gap: 6px; }
+.card .unc { width: 16px; height: 16px; line-height: 15px; text-align: center; border: 1px solid var(--muted); border-radius: 50%; font-size: 11px; cursor: help; }
+.card .dom { font-size: 12px; line-height: 16px; }
+/* 7 格刻度：LC → EX，当前等级高亮，其余淡化 */
+.meter { display: flex; align-items: flex-end; gap: 2px; height: 14px; }
+.meter i { flex: 1; max-width: 26px; height: 6px; border-radius: 2px; opacity: .22; }
+.meter i.on { height: 14px; opacity: 1; }
+.meter.nv b { padding: 0 8px; border: 1px dashed var(--muted); border-radius: 7px; font-size: 10px; line-height: 12px; color: var(--muted); }
+
+/* IUCN 颜色类（背景色） */
+.iucn-LC { background: var(--iucn-LC); } .iucn-NT { background: var(--iucn-NT); }
+.iucn-VU { background: var(--iucn-VU); } .iucn-EN { background: var(--iucn-EN); }
+.iucn-CR { background: var(--iucn-CR); } .iucn-EW { background: var(--iucn-EW); }
+.iucn-EX { background: var(--iucn-EX); } .iucn-DD { background: var(--iucn-DD); }
+.iucn-NE { background: var(--iucn-NE); }
+
+/* 已灭绝：整体变灰 */
+.card.extinct { background: #f4f1ea; }
+.card.extinct .thumb { filter: grayscale(1); opacity: .7; }
+.card.extinct .name { color: var(--muted); }
+
+/* ---- 展开详情里的可视化块 ---- */
+.d-sci { margin: 8px 0 0; color: var(--muted); }
+/* 保护等级阶梯 */
+.ladder { display: flex; gap: 4px; }
+.ladder .step { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 10px; color: var(--muted); }
+.ladder .step i { width: 100%; height: 8px; border-radius: 3px; opacity: .25; }
+.ladder .step.on i { height: 16px; opacity: 1; }
+.ladder .step.on { color: var(--ink); font-weight: 700; }
+.ladder.nv .step i { opacity: .12; }
+/* 分类位置：每层缩进，横条 = 占上一级的比例 */
+.lin { display: flex; flex-direction: column; gap: 3px; }
+.lr { display: grid; grid-template-columns: 52px minmax(0, 1fr) 70px 38px; align-items: center; gap: 6px; font-size: 12px; }
+.lr .rk { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .06em; }
+.lr .nm { padding-left: calc(var(--d) * 6px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lr .lb { height: 6px; background: #ece5d4; border-radius: 3px; overflow: hidden; }
+.lr .lb i { display: block; height: 100%; background: var(--accent); opacity: .65; }
+.lr .ln { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lr.me .nm { font-weight: 700; font-style: italic; }
+button.show-tree { margin-top: 8px; padding: 4px 12px; border: 1px solid var(--accent); border-radius: 14px; background: #fff; color: var(--accent); font: inherit; font-size: 12px; cursor: pointer; }
+button.show-tree:hover { background: var(--accent); color: #fff; }
+/* 分布国家：有分布的上色，没有的灰点 */
+.cpills { display: flex; flex-wrap: wrap; gap: 4px; }
+.cpill { padding: 1px 8px; border-radius: 10px; font-size: 11px; color: #fff; text-shadow: 0 0 2px rgba(0,0,0,.35); }
+.cpill.off { background: transparent; border: 1px solid var(--line); color: var(--muted); text-shadow: none; }
+.cpill.unc { background: transparent; border: 1px dashed; color: var(--ink); text-shadow: none; }
+/* 发现年代直方图 */
+.hist { display: flex; align-items: flex-end; gap: 1px; height: 38px; }
+.hist i { flex: 1; background: var(--line); border-radius: 1px 1px 0 0; min-height: 2px; }
+.hist i.on { background: var(--accent); }
+.hist-axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+details.more { margin-top: 12px; border-top: 1px dashed var(--line); padding-top: 8px; }
+
+/* 空状态 / 加载中 / 出错提示 */
+.empty { padding: 40px 8px; text-align: center; color: var(--muted); font-size: 14px; }
+.empty p { margin: 0 0 8px; }
+.empty .detail { font-size: 12px; line-height: 1.6; }
+.empty code { background: #ece5d4; padding: 1px 5px; border-radius: 4px; }
+#panel-count { margin: 2px 0 0; font-size: 13px; color: var(--accent); }
+
+/* =====================================================================
+   统计图（country_charts.js）：用 HTML 横向条形图，条从左侧基线开始，数值标在条的末端
+   ===================================================================== */
+/* 分段按钮（统计图类型、选项） */
+.seg { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 24px 0; }
+.seg[hidden] { display: none; }
+.seg button {
+  font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 14px;
+  background: #fff; color: var(--ink); cursor: pointer;
+}
+.seg button:hover { border-color: var(--muted); }
+.seg button.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+#chart-body { flex: 1; overflow-y: auto; padding: 4px 24px 32px; }
+/* 下钻面包屑：All orders › Rodentia › Cricetidae */
+.ccrumb { margin-top: 14px; font-size: 13px; color: var(--muted); }
+.ccrumb .sep { margin: 0 7px; }
+.ccrumb .cur { color: var(--accent); }
+.ccrumb .linkbtn { margin: 0; color: var(--ink); border-bottom: 1px dotted var(--muted); }
+.ccrumb .linkbtn:hover { color: var(--accent); text-decoration: none; }
+.ctitle { margin: 12px 0 4px; font-size: 16px; font-weight: 600; }
+.cintro { margin: 0 0 14px; font-size: 12px; line-height: 1.55; color: var(--muted); }
+.cmsg { padding: 40px 8px; text-align: center; color: var(--muted); font-size: 14px; }
+
+.crows { display: flex; flex-direction: column; gap: 6px; }
+.crow { display: flex; align-items: center; gap: 10px; border-radius: 6px; padding: 2px 0; }
+.crow:hover, .crow:focus-visible { background: #f1ebdc; outline: none; }
+.clabel { flex: none; width: 138px; font-size: 13px; line-height: 1.25; text-align: right; }
+.clabel small { margin-left: 5px; font-size: 11px; color: var(--muted); }
+/* 轨道左边框 = 条的共同基线；条宽 = 占最大值的比例 × (轨道宽 - 数值预留宽度) */
+.ctrack { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border-left: 1px solid var(--muted); height: 18px; }
+.cbar { width: calc((100% - 46px) * var(--p)); height: 16px; border-radius: 0 4px 4px 0; }   /* 基线一侧直角，末端 4px 圆角 */
+.cbar.nz { min-width: 3px; }
+.crow:hover .cbar, .crow:focus-visible .cbar { filter: brightness(1.12); }
+.cval { flex: none; font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums; padding-left: 1px; }
+.crow.drill { cursor: pointer; }
+.cchev { flex: none; width: 10px; color: var(--muted); font-size: 18px; line-height: 1; }   /* 可下钻的行末尾的 ›；不可点的行留空占位，保持对齐 */
+.crow.drill:hover .cchev, .crow.drill:focus-visible .cchev { color: var(--accent); }
+.cbar.taxon { background: #8c7a58; }
+.cbar.other { display: none; }
+/* 受威胁比例区间（统计图）：浅色 = 上限，深色 = 下限 */
+.crange { flex: none; position: relative; width: calc(100% - 46px); max-width: 100%; height: 16px; background: #f1ebdc; border-radius: 0 4px 4px 0; overflow: hidden; }
+.crange i { position: absolute; left: 0; top: 0; bottom: 0; }
+.crange .hi { background: repeating-linear-gradient(135deg, #e6b3a3 0 3px, #f3d6cc 3px 6px); }
+.crange .lo { background: var(--iucn-CR); }   /* 合计行只显示数值，不画条 */
+
+.cnote { margin-top: 18px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); line-height: 1.6; }
+.cnote p { margin: 0; }
+.linkbtn { margin-top: 6px; padding: 0; border: 0; background: none; font: inherit; color: var(--accent); cursor: pointer; }
+.linkbtn:hover { text-decoration: underline; }
+
+/* 悬停提示框（挂在 body 上，position: fixed，所以不会被面板裁剪） */
+#chart-tip {
+  position: fixed; z-index: 10; pointer-events: none; opacity: 0; transition: opacity .1s;
+  display: flex; flex-direction: column; gap: 1px; max-width: 260px;
+  background: var(--ink); color: #fff; font-size: 12px; padding: 7px 11px; border-radius: 6px;
+}
+#chart-tip strong { font-size: 14px; }
+#chart-tip span { color: #d8d2c3; }
+
+/* =====================================================================
+   地图元素
+   ===================================================================== */
+/* vector-effect: non-scaling-stroke 让描边宽度不随地图放大而变粗 */
+.country { stroke: var(--paper); stroke-width: .6; vector-effect: non-scaling-stroke; cursor: pointer; transition: fill .25s, opacity .25s; }
+.country.dim { opacity: .18; pointer-events: none; }   /* 非当前大洲：变淡且不可点击 */
+.country.hover { filter: brightness(.88); }            /* 悬停高亮 */
+.country.selected { stroke: var(--ink); stroke-width: 1.4; } /* 当前选中的国家 */
+
+#map-hint {
+  position: absolute; left: 24px; bottom: 18px; font-size: 13px; color: var(--muted); letter-spacing: .08em;
+  pointer-events: none;   /* 不挡住地图的鼠标事件 */
+}
+#tooltip {
+  position: absolute; pointer-events: none; opacity: 0; transition: opacity .12s;
+  background: var(--ink); color: #fff; font-size: 13px; padding: 6px 10px; border-radius: 6px; white-space: nowrap;
+}
+
+/* =====================================================================
+   哺乳动物树（mammal_tree.js）：地图左上角
+   ===================================================================== */
+#tree-widget { position: absolute; left: 16px; top: 16px; z-index: 5; display: flex; gap: 8px; align-items: flex-start; }
+#tree-pill {
+  display: flex; align-items: center; gap: 7px; padding: 7px 14px 7px 11px;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--paper); color: var(--ink);
+  font: inherit; font-size: 13px; cursor: pointer; box-shadow: 0 2px 8px rgba(60, 50, 30, .15);
+}
+#tree-pill2 { padding: 7px 14px; border: 1px solid var(--accent); border-radius: 18px; background: var(--paper); color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; box-shadow: 0 2px 8px rgba(60, 50, 30, .15); }
+#tree-pill2:hover { background: var(--accent); color: #fff; }
+#tree-pill:hover { border-color: var(--accent); color: var(--accent); }
+#tree-box {
+  display: none; flex-direction: column; background: var(--paper); border: 1px solid var(--line);
+  border-radius: 10px; box-shadow: 0 6px 22px rgba(60, 50, 30, .25); overflow: hidden;
+  width: 480px; height: 340px; max-width: calc(100vw - 40px);
+}
+#tree-widget[data-mode="open"] #tree-box, #tree-widget[data-mode="big"] #tree-box { display: flex; }
+#tree-widget[data-mode="open"] #tree-pill, #tree-widget[data-mode="big"] #tree-pill,
+#tree-widget[data-mode="open"] #tree-pill2, #tree-widget[data-mode="big"] #tree-pill2 { display: none; }
+#tree-widget[data-mode="big"] { right: 16px; bottom: 16px; }
+#tree-widget[data-mode="big"] #tree-box { width: 100%; height: 100%; max-width: none; }
+.tt-bar { display: flex; align-items: center; gap: 6px; padding: 7px 8px 7px 12px; border-bottom: 1px solid var(--line); }
+.tt-title { flex: 1; display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.tt-title strong { font-size: 13px; white-space: nowrap; }
+.tt-title small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt-bar button { width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; font-size: 15px; color: var(--muted); cursor: pointer; }
+.tt-bar button:hover { background: #ece5d4; color: var(--ink); }
+#tree-scroll { flex: 1; overflow: auto; position: relative; }
+.tt-inner { position: relative; min-width: 100%; }
+.tt-inner[hidden] { display: none; }
+.tt-head { position: sticky; top: 0; z-index: 1; height: 24px; background: var(--paper); border-bottom: 1px solid var(--line); }
+.tt-head span { position: absolute; top: 5px; transform: translateX(-50%); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.tt-inner svg { display: block; }
+.tt-msg { margin: 0; padding: 40px 16px; text-align: center; color: var(--muted); font-size: 13px; }
+.tl-link { fill: none; stroke: #a58b6a; stroke-linecap: round; }   /* 树皮色；粗细由 JS 按物种数设置 */
+.tl-link.root { stroke: #8f7655; }
+.tl-link.hl { stroke: var(--accent); }
+.tl-guide { stroke: var(--line); stroke-dasharray: 2 5; opacity: .7; }
+.tl-node { cursor: pointer; }
+.tl-c { stroke: var(--paper); stroke-width: 1.5; }
+.tl-c.open { fill: #a58b6a; stroke: var(--paper); stroke-width: 1; }
+.tl-c.closed { fill: #8a8374; }
+.tl-c.leaf { stroke-width: 1; }
+.tl-c.hl.open { stroke: var(--accent); stroke-width: 2; }
+.tl-c.hl.closed { fill: var(--accent); }
+.tl-c.sel { stroke: var(--ink); stroke-width: 2.5; }
+.tl-t { font-size: 11px; fill: var(--ink); paint-order: stroke; stroke: var(--paper); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.tl-t.hl { fill: var(--accent); font-weight: 700; }
+.tl-r { fill: var(--iucn-CR); font-size: 10px; font-weight: 600; }
+.tt-bar button.tt-text { width: auto; padding: 0 10px; border: 1px solid var(--line); font-size: 11px; color: var(--ink); }
+.tt-bar button.tt-text.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tl-n { fill: var(--muted); font-size: 10px; font-weight: 400; }
+#tree-tip {
+  position: fixed; z-index: 20; pointer-events: none; opacity: 0; transition: opacity .1s;
+  display: flex; flex-direction: column; gap: 1px; max-width: 260px;
+  background: var(--ink); color: #fff; font-size: 12px; padding: 7px 11px; border-radius: 6px;
+}
+#tree-tip strong { font-size: 14px; }
+#tree-tip span { color: #d8d2c3; }
+
+/* =====================================================================
+   生物地理区弦图（realm_chord.js）
+   ===================================================================== */
+#chord-open { align-self: center; margin-right: -20px; padding: 6px 14px; border: 1px solid var(--accent); border-radius: 16px; background: transparent; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; }
+#chord-open:hover, #chord-open.on { background: var(--accent); color: #fff; }
+#chord-panel { display: none; flex: none; width: 440px; max-width: 45vw; overflow-y: auto; padding: 14px 18px 24px; background: var(--paper); border-right: 1px solid var(--line); }
+body.chord-view #chord-panel { display: block; }
+.chord-head { display: flex; justify-content: space-between; align-items: center; }
+.chord-head h2 { margin: 0; font-size: 18px; }
+.chord-head button { border: 0; background: none; font-size: 24px; color: var(--muted); cursor: pointer; }
+.chord-note { margin: 4px 0; font-size: 12px; color: var(--muted); }
+#chord-svg { display: block; width: 100%; }
+#chord-svg text { font-size: 12px; fill: var(--ink); }
+#chord-svg .realm { cursor: default; }
+.ribbon { fill-opacity: .55; stroke-opacity: .7; stroke-width: 1; cursor: pointer; transition: opacity .15s; }
+.ribbon:hover, .ribbon:focus-visible { fill-opacity: .8; outline: none; }
+.ribbon.faded { opacity: .08; }
+#chord-info { min-height: 34px; margin: 0 0 8px; text-align: center; font-size: 13px; }
+.chord-timehead { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.chord-timehead b { color: var(--ink); }
+#chord-time { display: block; width: 100%; margin-bottom: 8px; }
+#chord-time .bar { fill: #a58b6a; }
+#chord-time .bar.off { fill: var(--line); }
+#chord-time text { font-size: 9px; fill: var(--muted); }
+.chord-listhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.chord-listhead h4 { margin: 6px 0; font-size: 13px; }
+#chord-list ul { list-style: none; margin: 4px 0 10px; padding: 0; max-height: 240px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+#chord-list li button { display: flex; align-items: center; gap: 7px; width: 100%; padding: 4px 10px; border: 0; background: none; font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+#chord-list li button:hover { background: #f1ebdc; }
+#chord-list li i { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+#chord-list li small { color: var(--muted); font-style: italic; }
+.chord-all summary { font-size: 12px; color: var(--accent); cursor: pointer; }
+#chord-table button { display: flex; justify-content: space-between; width: 100%; padding: 3px 8px; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 12px; cursor: pointer; }
+#chord-table button:hover, #chord-table button.on { background: #f1ebdc; }
+
+/* 弦图里点物种弹出的卡片：占一栏（在地图和国家面板之间），地图自动缩窄 */
+#card-pop { flex: none; width: 380px; max-width: 40vw; overflow-y: auto; padding: 10px; border-left: 1px solid var(--line); background: var(--paper); }
+#card-pop[hidden] { display: none; }
+#card-pop .pop-close { position: sticky; top: 0; float: right; z-index: 1; width: 26px; height: 26px; margin: 0 0 -26px; border: 0; border-radius: 50%; background: var(--paper); font-size: 18px; color: var(--muted); cursor: pointer; }
+#card-pop .pop-close:hover { color: var(--ink); background: #ece5d4; }
+#card-pop .card-head { cursor: default; padding-right: 36px; }
+#card-pop .chev { display: none; }

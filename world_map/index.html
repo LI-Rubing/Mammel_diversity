@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mammal Diversity Atlas</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- ========== 顶栏：标题 + 面包屑导航（面包屑由 main.js 的 renderBreadcrumb 动态生成） ========== -->
+  <header id="topbar">
+    <h1>Mammal Diversity <small>ATLAS</small></h1>
+    <nav id="breadcrumb" aria-label="Breadcrumb"></nav>
+    <!-- 打开大窗口自由探索整棵哺乳动物树（mammal_tree.js 绑定） -->
+    <button id="chord-open" type="button" title="Species shared between continents or countries">Shared species</button>
+    <button id="tree-explore" type="button" title="Explore the whole mammal tree">
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+        <path d="M8 15V8M8 8L4 4M8 8L12 3M8 11L5 9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+        <circle cx="4" cy="3.5" r="1.8" fill="currentColor"/><circle cx="12" cy="2.5" r="1.8" fill="currentColor"/><circle cx="4.5" cy="8.5" r="1.5" fill="currentColor"/>
+      </svg>
+      <span>Explore mammal tree</span>
+    </button>
+  </header>
+
+  <main id="layout">
+    <!-- ========== 左侧：地图区域。进入国家层后宽度会被右侧面板挤压变小 ========== -->
+    <!-- ========== 物种共享弦图（realm_chord.js）：打开时占左侧一栏，地图自动缩窄 ========== -->
+    <aside id="chord-panel" aria-hidden="true" aria-label="Shared species">
+      <div class="chord-head">
+        <h2 id="chord-title">Shared species</h2>
+        <button id="chord-close" type="button" title="Close">×</button>
+      </div>
+      <p class="chord-note" id="chord-sub"></p>
+      <svg id="chord-svg" viewBox="-20 0 460 335"></svg>
+      <p id="chord-info" aria-live="polite"></p>
+      <div class="chord-timehead"><span>Year described (drag to filter)</span><b id="chord-years">All years</b></div>
+      <svg id="chord-time" viewBox="0 0 400 64"></svg>
+      <div id="chord-list"></div>
+      <details class="chord-all"><summary>All connections</summary><div id="chord-table"></div></details>
+      <p class="chord-note">Species with no continent or country recorded are not counted.</p>
+    </aside>
+
+    <section id="map-wrap">
+      </div>
+      <svg id="map"></svg>                                <!-- D3 在这里绘制所有国家的 <path> -->
+      <div id="map-hint">Click a continent to explore</div> <!-- 左下角操作提示，随层级变化 -->
+      <div id="tooltip" role="tooltip"></div>              <!-- 鼠标悬停提示框 -->
+
+      <!-- 哺乳动物树（mammal_tree.js）：左上角。默认收起成一个按钮，点开后是小窗，可放大。 -->
+      <div id="tree-widget" data-mode="min">
+        <button id="tree-pill" type="button" title="Show the mammal family tree">
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            <path d="M3 8H7M7 8L12 3M7 8H12M7 8L12 13" fill="none" stroke="currentColor" stroke-width="1.4"/>
+            <circle cx="3" cy="8" r="2" fill="currentColor"/><circle cx="12" cy="3" r="1.8" fill="currentColor"/>
+            <circle cx="12" cy="8" r="1.8" fill="currentColor"/><circle cx="12" cy="13" r="1.8" fill="currentColor"/>
+          </svg>
+          <span>Mammal tree</span>
+        </button>
+        <button id="tree-pill2" class="pill-alt" type="button" title="Colour the tree by the share of threatened species, shown as a range">
+          <span>Threat range</span>
+        </button>
+        <div id="tree-box" role="dialog" aria-label="Mammal tree">
+          <div class="tt-bar">
+            <div class="tt-title"><strong>Mammal tree</strong><small>Click a node to open or close it</small></div>
+            <button id="tree-threat" type="button" class="tt-text" title="Colour groups by the share of threatened species, shown as a range because of Data Deficient species">Threat range</button>
+            <button id="tree-size" type="button" title="Larger">⤢</button>
+            <button id="tree-min" type="button" title="Minimise">–</button>
+          </div>
+          <div id="tree-scroll"></div>   <!-- 树的内容由 mammal_tree.js 生成 -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 弦图里点物种时弹出的单张动物卡片（animal_cards.js 的 showCard）：占一栏，地图自动缩窄，不遮挡高亮的国家 -->
+    <div id="card-pop" hidden>
+      <button class="pop-close" type="button" title="Close">×</button>
+      <div class="pop-body"></div>
+
+    <!-- ========== 右侧：国家详情面板。默认宽度为 0（隐藏），国家层时展开 ========== -->
+    <aside id="panel" aria-hidden="true" data-tab="species">
+      <!-- 面板头部：国家名 + 关闭按钮 -->
+      <div id="panel-head">
+        <div>
+          <h2 id="panel-title">—</h2>
+          <p id="panel-sub"></p>
+          <p id="panel-count"></p>   <!-- "N species" / "n of N species"，由 animal_cards.js 更新 -->
+        </div>
+        <button id="panel-close" title="Back to continent (Esc)">×</button>
+      </div>
+
+      <!-- 标签页：物种卡片 / 统计图（切换由 country_charts.js 的 bind() 处理，状态记在 #panel 的 data-tab 上） -->
+      <div id="tabs" role="tablist">
+        <button role="tab" data-tab="species" aria-selected="true">Species</button>
+        <button role="tab" data-tab="charts" aria-selected="false">Charts</button>
+      </div>
+
+      <!-- ========== 标签页一：物种卡片 ========== -->
+      <div id="species-view">
+      <!-- 工具栏：搜索框 + 筛选下拉框（由 animal_cards.js 绑定） -->
+      <div id="toolbar">
+        <input id="search" type="search" placeholder="Search species…" autocomplete="off">
+        <select id="filter">
+          <option value="">All statuses</option>
+          <option disabled>──────</option>
+          <option value="LC">Least Concern (LC)</option>
+          <option value="NT">Near Threatened (NT)</option>
+          <option value="VU">Vulnerable (VU)</option>
+          <option value="EN">Endangered (EN)</option>
+          <option value="CR">Critically Endangered (CR)</option>
+          <option value="DD">Data Deficient (DD)</option>
+          <option value="NE">Not Evaluated (NE)</option>
+          <option value="EXT">Extinct (EX / EW)</option>
+        </select>
+      </div>
+
+      <!-- 动物卡片列表容器：内容由 animal_cards.js 生成，超出高度时可上下滚动 -->
+      <div id="cards"></div>
+      </div>
+
+      <!-- ========== 标签页二：统计图，内容由 country_charts.js 生成 ========== -->
+      <div id="charts-view">
+        <div id="chart-nav" class="seg"></div>     <!-- 统计图类型 -->
+        <div id="chart-body"></div>                <!-- 当前统计图（含下钻面包屑） -->
+      </div>
+    </aside>
+  </main>
+
+  <!-- D3 v7（从 cdnjs 加载，需要联网）；然后是我们自己的逻辑 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+  <script src="animal_cards.js"></script>   <!-- 动物卡片：必须在 main.js 之前 -->
+  <script src="mammal_tree.js"></script>      <!-- 哺乳动物树：依赖 AnimalCards 和 d3 -->
+  <script src="realm_chord.js"></script>      <!-- 物种共享弦图 -->
+  <script src="country_charts.js"></script>   <!-- 统计图：依赖 AnimalCards -->
+  <script src="main.js"></script>
+</body>
+</html>

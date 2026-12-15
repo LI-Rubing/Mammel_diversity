@@ -1,0 +1,11 @@
+# Raw MDD downloads (large; see README for where to get them)
+*.csv
+
+# Chinese-language notes, not part of the published project
+数据集说明.md
+
+# Python / editor
+__pycache__/
+*.pyc
+.vscode/
+.claude/
