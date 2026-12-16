@@ -29,7 +29,12 @@ Click a continent, then a country, and browse the mammals that live there as vis
 - Inside a continent: arcs are the ten countries with the most species, ribbons are species living in both.
 - Hover an arc or a ribbon for numbers; click an arc to zoom into that continent or country.
 - Click a ribbon to list the shared species and highlight the two ends on the map (everything else turns grey). Click a species to open its animal card.
-- A brushable histogram of description years filters the diagram to species described in that period.
+- A brushable histogram of description years sets the same global year filter as Discovery history.
+
+**Discovery history** ("Discovery history" button in the top bar)
+- A streamgraph of species descriptions by order, a zero-baseline focus chart, and the composition of the selected years.
+- A timeline of the most prolific naming authorities.
+- Drag on the streamgraph to select years. The year filter is global: map, cards, charts, tree and chord diagram all follow it. Clear it with the × chip in the top bar.
 
 ## The threat range ("uncertainty view")
 
@@ -87,12 +92,16 @@ MDD marks uncertain records with a trailing `?`; these are kept as `uncertain: t
     ├── country_charts.js        # Charts tab (status, taxonomy, threat range)
     ├── mammal_tree.js           # the mammal tree
     ├── realm_chord.js           # shared-species chord diagram
+    ├── time_filter.js           # the shared description-year filter
+    ├── discovery_streamgraph.js # discovery history streamgraph
+    ├── authority_timeline.js    # naming-authority timeline
+    ├── discovery.css            # styles for the two discovery views
     ├── country_alias.json       # MDD country name -> map country name
     ├── species.json             # generated
     └── species_detail.json      # generated
 ```
 
-Each script is a self-contained module that exposes one global object (`AnimalCards`, `CountryCharts`, `MammalTree`, `RealmChord`). They are loaded with plain `<script>` tags in dependency order.
+Each script is a self-contained module that exposes one global object (`AnimalCards`, `CountryCharts`, `MammalTree`, `RealmChord`, `TimeFilter`, `DiscoveryStreamgraph`, `AuthorityTimeline`). They are loaded with plain `<script>` tags in dependency order.
 
 ## Notes and limitations
 
