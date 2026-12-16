@@ -23,22 +23,27 @@ const DiscoveryStreamgraph = (() => {
 
   // bins
   function aggregate(species, size = 5) {
-    if (![1, 5].includes(size)) throw new RangeError("Expected one- or five-year bins");
     const valid = species.filter(s => Number.isInteger(s.year));
     if (!valid.length) return null;
-    const minYear = Math.min(...valid.map(s => s.year));
-    const maxYear = Math.max(...valid.map(s => s.year));
+    const years = valid.map(s => s.year);
+    const minYear = Math.min(...years);
+    const maxYear = Math.max(...years);
     const start = Math.floor(minYear / size) * size;
+
+    // empty bins first
     const bins = [];
     for (let year = start; year <= maxYear; year += size) {
+      // first and last bin are cut to the real years
       const bin = { year, start: Math.max(year, minYear), end: Math.min(year + size, maxYear + 1), total: 0 };
       for (const group of GROUPS) bin[group] = 0;
       bins.push(bin);
     }
+
+    // then count
     for (const sp of valid) {
-      const bin = bins[Math.floor((sp.year - start) / size)];
-      bin[groupOf(sp)] += 1;
-      bin.total += 1;
+      const index = Math.floor((sp.year - start) / size);
+      bins[index][groupOf(sp)]++;
+      bins[index].total++;
     }
     return { bins, minYear, maxYear, start, step: size };
   }

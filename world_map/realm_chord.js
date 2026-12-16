@@ -31,6 +31,17 @@ const RealmChord = (() => {
     return { level: "continent", continent: ctx.continent, field: "countries", groups: top, rest: ranked.length - top.length };
   }
 
+  // every pair of the regions a species lives in
+  function addPairs(pairs, regions, sp) {
+    for (let i = 0; i < regions.length; i++) {
+      for (let j = i + 1; j < regions.length; j++) {
+        const key = regions[i] + "|" + regions[j];
+        if (!pairs.has(key)) pairs.set(key, { key, a: regions[i], b: regions[j], species: [] });
+        pairs.get(key).species.push(sp);
+      }
+    }
+  }
+
   function compute() {
     const species = AnimalCards.filteredSpecies();
     const ctx = context(species);
@@ -38,30 +49,27 @@ const RealmChord = (() => {
     const byName = new Map(groups.map(x => [x.name, x]));
     const pairs = new Map();
     let n = 0;
-    for (const s of species) {
-      const all = [...new Set(s[ctx.field].map(c => c.name))];
-      const rs = all.filter(r => byName.has(r)).sort((a, b) => byName.get(a).i - byName.get(b).i);
-      if (rs.length) n++;
-      for (const r of rs) byName.get(r).total++;
-      // only here
-      if (all.length === 1 && rs.length === 1) byName.get(rs[0]).only++;
-      for (let i = 0; i < rs.length; i++)
-        for (let j = i + 1; j < rs.length; j++) {
-          const key = rs[i] + "|" + rs[j];
-          if (!pairs.has(key)) pairs.set(key, { key, a: rs[i], b: rs[j], species: [] });
-          pairs.get(key).species.push(s);
-        }
+    for (const sp of species) {
+      const allRegions = [...new Set(sp[ctx.field].map(c => c.name))];
+      // only the ones on the chart, in chart order, so a pair always gets the same key
+      const shownRegions = allRegions.filter(r => byName.has(r)).sort((a, b) => byName.get(a).i - byName.get(b).i);
+      if (shownRegions.length) n++;
+      for (const r of shownRegions) byName.get(r).total++;
+      // "only here" has to look at all regions, not just the shown ones
+      if (allRegions.length === 1 && shownRegions.length === 1) byName.get(shownRegions[0]).only++;
+      addPairs(pairs, shownRegions, sp);
     }
-    return { ...ctx, groups, byName, pairs: [...pairs.values()].sort((x, y) => y.species.length - x.species.length), n };
+    const sorted = [...pairs.values()].sort((x, y) => y.species.length - x.species.length);
+    return { ...ctx, groups, byName, pairs: sorted, n };
   }
 
   /* angles */
-  function layout({ level, groups, pairs }) {
+  function layout({ groups, pairs }) {
     const shown = groups.filter(r => r.total > 0);
     for (const r of shown) {
       r.mine = pairs.filter(p => p.a === r.name || p.b === r.name);
       const used = d3.sum(r.mine, p => p.species.length);
-      r.weight = level === "world" ? Math.max(r.total, used) : used || r.total;
+      r.weight = used || 1;     // arc = total shared, thin sliver if nothing is shared
     }
     const sum = d3.sum(shown, r => r.weight);
     if (!sum) return { arcs: [], ribbons: [] };
@@ -102,8 +110,8 @@ const RealmChord = (() => {
     const world = data.level === "world";
     $("chord-title").textContent = world ? "Shared between continents" : `Shared between countries · ${data.continent}`;
     $("chord-sub").textContent = world
-      ? "Arcs are continents, ribbon width = species living in both. Click a continent to see its countries."
-      : `The ${arcs.length} countries with the most species${data.rest > 0 ? ` (${data.rest} smaller ones not drawn)` : ""}. Ribbon width = species living in both.`;
+      ? "Arc length = total shared with other continents, ribbon width = species living in both. Click a continent to see its countries."
+      : `The ${arcs.length} countries with the most species${data.rest > 0 ? ` (${data.rest} smaller ones not drawn)` : ""}. Arc length = total shared, ribbon width = species living in both.`;
 
     const ribbon = d3.ribbon().radius(R_IN - 2);
     g.append("g").selectAll("path").data([...ribbons].reverse()).join("path")   // thin ones on top so you can click them

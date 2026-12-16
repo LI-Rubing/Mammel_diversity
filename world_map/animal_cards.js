@@ -41,9 +41,18 @@ const AnimalCards = (() => {
   const THREAT = new Set(["VU", "EN", "CR"]);
   const threatOf = sp => ({ a: +ASSESSED.has(sp.iucn), t: +THREAT.has(sp.iucn), d: +(sp.iucn === "DD") });
   const rangeOf = c => c.a ? { ...c, lo: c.t / c.a, hi: (c.t + c.d) / c.a } : null;
-  const threatRange = list => rangeOf(list.reduce((s, sp) => {
-    const c = threatOf(sp); return { a: s.a + c.a, t: s.t + c.t, d: s.d + c.d };
-  }, { a: 0, t: 0, d: 0 }));
+  // count a group, then get the two bounds
+  function threatRange(list) {
+    let assessed = 0;        // NE, EX, EW are left out
+    let threatened = 0;
+    let dataDeficient = 0;   // counted in: it could be threatened
+    for (const sp of list) {
+      if (ASSESSED.has(sp.iucn)) assessed++;
+      if (THREAT.has(sp.iucn)) threatened++;
+      if (sp.iucn === "DD") dataDeficient++;
+    }
+    return rangeOf({ a: assessed, t: threatened, d: dataDeficient });
+  }
   const pc = v => Math.round(v * 100);
   const rangeText = r => !r ? "n/a" : pc(r.lo) === pc(r.hi) ? `${pc(r.lo)}%` : `${pc(r.lo)}–${pc(r.hi)}%`;
   const rangeTip = r => !r ? "No species with a verdict" :

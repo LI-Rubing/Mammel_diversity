@@ -15,28 +15,35 @@ const AuthorityTimeline = (() => {
 
   // don't split co-authors
   function aggregate(species, size = 5) {
-    if (![1, 5].includes(size)) throw new RangeError("Expected one- or five-year bins");
-    const groups = new Map();
+    const authors = new Map();
     for (const sp of species) {
       const name = String(sp.author ?? "").trim();
       if (!name || !Number.isInteger(sp.year)) continue;
-      if (!groups.has(name)) groups.set(name, { name, total: 0, first: sp.year, last: sp.year, bins: new Map() });
-      const author = groups.get(name);
+
+      if (!authors.has(name)) authors.set(name, { name, total: 0, first: sp.year, last: sp.year, bins: new Map() });
+      const author = authors.get(name);
       author.total++;
       author.first = Math.min(author.first, sp.year);
       author.last = Math.max(author.last, sp.year);
+
       const start = Math.floor(sp.year / size) * size;
       if (!author.bins.has(start)) author.bins.set(start, { start, count: 0, yearSum: 0 });
       const bin = author.bins.get(start);
       bin.count++;
       bin.yearSum += sp.year;
     }
-    return [...groups.values()].map(author => ({
-      name: author.name, total: author.total, first: author.first, last: author.last,
-      // bubble at the mean year
-      points: [...author.bins.values()].map(b => ({ start: b.start, count: b.count, year: b.yearSum / b.count }))
-        .sort((a, b) => a.start - b.start)
-    })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+
+    const result = [];
+    for (const author of authors.values()) {
+      const points = [];
+      for (const bin of author.bins.values()) {
+        // bubble sits at the mean year of its bin
+        points.push({ start: bin.start, count: bin.count, year: bin.yearSum / bin.count });
+      }
+      points.sort((a, b) => a.start - b.start);
+      result.push({ name: author.name, total: author.total, first: author.first, last: author.last, points });
+    }
+    return result.sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
   }
 
   function hideTip() {

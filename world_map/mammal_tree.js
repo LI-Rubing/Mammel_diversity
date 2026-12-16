@@ -123,7 +123,7 @@ const MammalTree = (() => {
     threatView = on;
     $("tree-threat").classList.toggle("on", on);
     widget.querySelector(".tt-title small").textContent = on
-      ? "Colour = lowest possible threatened share; label shows the range" : "Click a node to open or close it";
+      ? "Fill = lowest possible threatened share, ring = highest; same colour means little doubt" : "Click a node to open or close it";
     if (redraw && mode !== "min") render(null, false);
   }
 
@@ -209,15 +209,19 @@ const MammalTree = (() => {
       .on("pointermove", (e, d) => showTip(d, e.clientX, e.clientY))
       .on("pointerleave", hideTip);
 
+    // threat view: fill = low end, ring = high end
+    const ringed = d => threatView && d.data.rank !== "species" && d.data.range;
     node.append("circle")
-      .attr("r", d => d.children ? 3.5 : radius(d) + (d.data.rank === "species" && d.data.id === selected ? 2 : 0))
+      .attr("r", d => (d.children ? 3.5 : radius(d) + (d.data.rank === "species" && d.data.id === selected ? 2 : 0)) + (ringed(d) ? 1.5 : 0))
       .attr("class", d => {
         const dt = d.data;
         return "tl-c " + (dt.rank === "species" ? "leaf" : d.children ? "open" : "closed") +
           (pathKeys.has(dt.key) ? " hl" : "") + (dt.rank === "species" && dt.id === selected ? " sel" : "");
       })
       .style("fill", d => d.data.rank === "species" ? `var(--iucn-${d.data.iucn})`
-        : threatView && d.data.range ? heat(d.data.range.lo) : null);
+        : threatView && d.data.range ? heat(d.data.range.lo) : null)
+      .style("stroke", d => ringed(d) ? heat(d.data.range.hi) : null)
+      .style("stroke-width", d => ringed(d) ? 3 : null);
 
     node.append("text")
       .attr("class", d => "tl-t" + (pathKeys.has(d.data.key) ? " hl" : ""))

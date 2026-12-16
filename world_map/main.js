@@ -67,18 +67,24 @@ function layout(animate) {
 }
 
 /* ignore tiny islands, else zoom is off */
+// parts smaller than this share of the biggest part are skipped
+// (otherwise Alaska, Hawaii or French Guiana blow up the zoom box)
+const MIN_PART_RATIO = 0.2;
+
 function mainBounds(features) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const f of features) {
     const polys = f.geometry.type === "Polygon" ? [f.geometry.coordinates] : f.geometry.coordinates;
     const areas = polys.map(c => d3.geoArea({ type: "Polygon", coordinates: c }));
-    const max = d3.max(areas);
-    polys.forEach((c, i) => {
-      if (areas[i] < max * 0.2) return;
-      const [[a, b], [c2, d]] = path.bounds({ type: "Polygon", coordinates: c });
-      x0 = Math.min(x0, a); y0 = Math.min(y0, b);
-      x1 = Math.max(x1, c2); y1 = Math.max(y1, d);
-    });
+    const biggest = d3.max(areas);
+    for (let i = 0; i < polys.length; i++) {
+      if (areas[i] < biggest * MIN_PART_RATIO) continue;
+      const [[left, top], [right, bottom]] = path.bounds({ type: "Polygon", coordinates: polys[i] });
+      x0 = Math.min(x0, left);
+      y0 = Math.min(y0, top);
+      x1 = Math.max(x1, right);
+      y1 = Math.max(y1, bottom);
+    }
   }
   return [[x0, y0], [x1, y1]];
 }
@@ -122,28 +128,43 @@ const COUNTRY_PALETTE = [
 ];
 
 /* no two neighbours same color */
-function assignCountryColors(features) {
-  const owners = new Map();
-  features.forEach((f, i) => {
-    (function walk(c) {
-      if (typeof c[0] === "number") {
-        const key = c[0] + "," + c[1];
-        if (!owners.has(key)) owners.set(key, new Set());
-        owners.get(key).add(i);
-      } else c.forEach(walk);
-    })(f.geometry.coordinates);
-  });
-  // same point = neighbours
-  const adj = features.map(() => new Set());
-  for (const s of owners.values()) for (const a of s) for (const b of s) if (a !== b) adj[a].add(b);
+// call fn on every [lon, lat] point, however deeply nested
+function collectPoints(coords, fn) {
+  if (typeof coords[0] === "number") fn(coords);
+  else for (const part of coords) collectPoints(part, fn);
+}
 
-  // greedy is fine here
+function assignCountryColors(features) {
+  // find shared points
+  const owners = new Map();   // "lon,lat" -> countries using it
+  features.forEach((f, i) => {
+    collectPoints(f.geometry.coordinates, point => {
+      const key = point[0] + "," + point[1];
+      if (!owners.has(key)) owners.set(key, new Set());
+      owners.get(key).add(i);
+    });
+  });
+
+  // neighbour list
+  const neighbours = features.map(() => new Set());
+  for (const countriesAtPoint of owners.values()) {
+    for (const a of countriesAtPoint) {
+      for (const b of countriesAtPoint) {
+        if (a !== b) neighbours[a].add(b);
+      }
+    }
+  }
+
+  // greedy coloring, most neighbours first (hardest to fit)
   const used = new Array(COUNTRY_PALETTE.length).fill(0);
-  const order = d3.range(features.length).sort((a, b) => adj[b].size - adj[a].size);
+  const order = d3.range(features.length).sort((a, b) => neighbours[b].size - neighbours[a].size);
   for (const i of order) {
-    const taken = new Set([...adj[i]].map(j => features[j].colorIdx));
+    const taken = new Set([...neighbours[i]].map(j => features[j].colorIdx));
     let best = -1;
-    COUNTRY_PALETTE.forEach((_, c) => { if (!taken.has(c) && (best < 0 || used[c] < used[best])) best = c; });
+    for (let c = 0; c < COUNTRY_PALETTE.length; c++) {
+      if (taken.has(c)) continue;
+      if (best < 0 || used[c] < used[best]) best = c;   // least used, so colors spread out
+    }
     if (best < 0) best = 0;
     features[i].colorIdx = best;
     used[best]++;
