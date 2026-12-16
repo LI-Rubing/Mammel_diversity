@@ -5,12 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Mammal Diversity Atlas</title>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="discovery.css">
 </head>
 <body>
   <!-- ========== 顶栏：标题 + 面包屑导航（面包屑由 main.js 的 renderBreadcrumb 动态生成） ========== -->
   <header id="topbar">
     <h1>Mammal Diversity <small>ATLAS</small></h1>
     <nav id="breadcrumb" aria-label="Breadcrumb"></nav>
+    <div id="discovery-active-filter" hidden aria-label="Active description-year filter">
+      <span id="discovery-active-years">All years</span>
+      <button id="discovery-clear-global" type="button" title="Clear global year filter" aria-label="Clear global year filter">×</button>
+    </div>
+    <button id="discovery-open" type="button" aria-controls="discovery-panel" aria-expanded="false">Discovery history</button>
     <!-- 打开大窗口自由探索整棵哺乳动物树（mammal_tree.js 绑定） -->
     <button id="chord-open" type="button" title="Species shared between continents or countries">Shared species</button>
     <button id="tree-explore" type="button" title="Explore the whole mammal tree">
@@ -41,9 +47,9 @@
     </aside>
 
     <section id="map-wrap">
-      </div>
       <svg id="map"></svg>                                <!-- D3 在这里绘制所有国家的 <path> -->
       <div id="map-hint">Click a continent to explore</div> <!-- 左下角操作提示，随层级变化 -->
+      <div id="discovery-map-note" hidden><i aria-hidden="true"></i><span id="discovery-map-note-text">Grey: no mapped records in selected years</span></div>
       <div id="tooltip" role="tooltip"></div>              <!-- 鼠标悬停提示框 -->
 
       <!-- 哺乳动物树（mammal_tree.js）：左上角。默认收起成一个按钮，点开后是小窗，可放大。 -->
@@ -75,6 +81,7 @@
     <div id="card-pop" hidden>
       <button class="pop-close" type="button" title="Close">×</button>
       <div class="pop-body"></div>
+    </div>
 
     <!-- ========== 右侧：国家详情面板。默认宽度为 0（隐藏），国家层时展开 ========== -->
     <aside id="panel" aria-hidden="true" data-tab="species">
@@ -125,12 +132,90 @@
     </aside>
   </main>
 
+  <!-- Discovery history: the two temporal views share the same year filter. -->
+  <section id="discovery-panel" hidden aria-label="Discovery history">
+    <div class="discovery-header">
+      <div class="discovery-header-title">
+        <h2>Discovery history</h2>
+        <span id="discovery-selection" aria-live="polite">Loading species…</span>
+      </div>
+      <div class="discovery-actions">
+        <div class="discovery-segments" role="group" aria-label="Temporal aggregation">
+          <button id="discovery-one-year" type="button" aria-pressed="false" disabled>1 year</button>
+          <button id="discovery-five-year" type="button" aria-pressed="true" disabled>5 years</button>
+        </div>
+        <button id="discovery-reset" type="button" disabled>Reset years</button>
+        <button id="discovery-expand" type="button" aria-pressed="false">Expand</button>
+        <button id="discovery-close" type="button" aria-label="Close discovery history" title="Close (keeps time filter)">×</button>
+      </div>
+    </div>
+    <p id="discovery-loading" role="status">Loading species…</p>
+    <div id="discovery-content" hidden>
+      <section class="discovery-column" id="discovery-column" aria-label="Discovery streamgraph">
+        <div class="discovery-section-head">
+          <h3>Species descriptions by order</h3>
+          <span class="discovery-muted">Worldwide</span>
+        </div>
+        <div id="discovery-legend" class="discovery-legend" role="group" aria-label="Focus a taxonomic order"></div>
+        <svg id="discovery-stream-svg" class="discovery-svg" viewBox="0 0 760 248" role="img" aria-label="Streamgraph of mammal species descriptions over time; drag horizontally to filter"></svg>
+        <div class="discovery-hint">
+          <span>Drag to filter all views · Click a group to inspect its trend</span>
+        </div>
+        <div class="discovery-detail-grid">
+          <section class="discovery-detail-box" aria-label="Zero-baseline detail chart">
+            <div class="discovery-section-head">
+              <h4 id="discovery-focus-title">All orders</h4>
+              <button id="discovery-focus-clear" class="discovery-subbutton" type="button" hidden>Clear focus</button>
+            </div>
+            <p class="discovery-muted" id="discovery-focus-note">Zero baseline</p>
+            <svg id="discovery-focus-svg" class="discovery-svg" viewBox="0 0 365 145" role="img" aria-label="Species counts with zero baseline"></svg>
+          </section>
+          <section class="discovery-detail-box" aria-label="Composition of selected years">
+            <h4>Composition in selected years</h4>
+            <div id="discovery-composition" aria-label="Species counts and shares by order"></div>
+          </section>
+        </div>
+        <p class="discovery-foot">MDD v2.5 · Current accepted species by original description year. First and last 5-year bins may be incomplete.</p>
+      </section>
+      <section id="authority-column" class="discovery-column" aria-label="Naming authority timeline">
+        <div class="discovery-section-head">
+          <h3>Naming authorities</h3>
+          <span class="discovery-muted">Worldwide · selected years</span>
+        </div>
+        <div class="authority-controls">
+          <label for="authority-top">Show
+            <select id="authority-top" class="discovery-select">
+              <option value="10">Top 10</option><option value="15">Top 15</option>
+            </select>
+          </label>
+          <label><input id="authority-focus-order" type="checkbox" disabled><span id="authority-focus-label">Focused order only</span></label>
+          <button id="authority-clear" class="discovery-subbutton" type="button" hidden>Clear focus</button>
+        </div>
+        <p id="authority-summary" aria-live="polite"></p>
+        <div class="authority-chart-wrap">
+          <svg id="authority-svg" class="discovery-svg" viewBox="0 0 710 349" role="group" aria-label="Naming authority activity and total accepted species counts"></svg>
+        </div>
+        <p id="authority-empty" hidden>No matching naming records.</p>
+        <div class="authority-key">
+          <span>Bubble area = species / bin</span>
+          <svg id="authority-size-key" viewBox="0 0 180 28" role="img" aria-label="Bubble count size legend"></svg>
+        </div>
+        <p class="discovery-foot">Line = first to last recorded description. Bubbles are placed at the mean year within each bin. Joint names are kept as credited in MDD.</p>
+      </section>
+    </div>
+    <div id="discovery-tip" class="discovery-tip" role="tooltip" hidden></div>
+    <div id="authority-tip" class="discovery-tip" role="tooltip" hidden></div>
+  </section>
+
   <!-- D3 v7（从 cdnjs 加载，需要联网）；然后是我们自己的逻辑 -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+  <script src="time_filter.js"></script>
   <script src="animal_cards.js"></script>   <!-- 动物卡片：必须在 main.js 之前 -->
   <script src="mammal_tree.js"></script>      <!-- 哺乳动物树：依赖 AnimalCards 和 d3 -->
   <script src="realm_chord.js"></script>      <!-- 物种共享弦图 -->
   <script src="country_charts.js"></script>   <!-- 统计图：依赖 AnimalCards -->
+  <script src="authority_timeline.js"></script>
+  <script src="discovery_streamgraph.js"></script>
   <script src="main.js"></script>
 </body>
 </html>

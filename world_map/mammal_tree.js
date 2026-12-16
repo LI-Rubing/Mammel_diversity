@@ -69,7 +69,7 @@ const MammalTree = (() => {
     };
 
     // d3.group 的三层键依次是 目、科、属；每层的值是下一层的 Map，最后一层是物种数组
-    const groups = d3.group(AnimalCards.allSpecies(), s => s.order, s => s.family, s => s.genus);
+    const groups = d3.group(AnimalCards.filteredSpecies(), s => s.order, s => s.family, s => s.genus);
     const orders = [...groups].map(([o, fams]) =>
       mk("order", o, [...fams].map(([f, gens]) =>
         mk("family", f, [...gens].map(([g, sps]) =>
@@ -197,6 +197,7 @@ const MammalTree = (() => {
       });
       return;
     }
+    if (!root.n) { showMsg("No mammals described in the selected years."); return; }
     showMsg(null);
 
     const oldY = anchorKey && pos.has(anchorKey) ? pos.get(anchorKey).y : null;
@@ -326,5 +327,18 @@ const MammalTree = (() => {
   }
   const hideTip = () => { if (tip) tip.style.opacity = 0; };
 
-  return { init, show, highlight, lineage };
+  function refreshTime() {
+    root = null;
+    index.clear();
+    pos.clear();
+    if (selected !== null) {
+      const c = chain({ id: selected });
+      if (!c) { selected = null; pathKeys.clear(); }
+      else pathKeys = new Set(c.map(n => n.key));
+    }
+    if (mode !== "min") render(null, false);
+    hideTip();
+  }
+
+  return { init, show, highlight, lineage, refreshTime };
 })();

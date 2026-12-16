@@ -134,6 +134,7 @@ const AnimalCards = (() => {
         yearBins = new Array(Math.floor((yearMax - binStart) / BIN) + 1).fill(0);
         for (const s of list) yearBins[Math.floor((s.year - binStart) / BIN)]++;
         ready = true;
+        if (list.length) TimeFilter.setDomain([yearMin, yearMax]);
       })
       .catch(err => { loadError = err; })
       .finally(refresh);   // 无论成功失败都刷新一次（用户可能已经点进了某个国家）
@@ -155,10 +156,12 @@ const AnimalCards = (() => {
     map.get(key).push(item);
   }
 
-  const byContinent = name => byContinentMap.get(name) || [];
+  const byContinent = name => TimeFilter.filter(byContinentMap.get(name) || []);
   /** 某国家的全部物种（供统计图使用）；数据未加载完时返回空数组 */
-  const speciesOf = name => byCountry.get(name) || [];
+  const speciesOf = name => TimeFilter.filter(byCountry.get(name) || []);
+  // allSpecies is the immutable full-data overview, filteredSpecies the active subset.
   const allSpecies = () => allList;
+  const filteredSpecies = () => TimeFilter.filter(allList);
   const isReady = () => ready;
   const getLoadError = () => loadError;     // 加载失败时的 Error，否则 null
   const setContinentColors = colors => { continentColors = colors; };
@@ -179,6 +182,7 @@ const AnimalCards = (() => {
 
   /** 弹出一张展开的动物卡片（弦图的共享物种清单用） */
   function showCard(sp) {
+    if (!TimeFilter.matches(sp)) return;
     const pop = $("card-pop");
     pop.querySelector(".pop-body").innerHTML = card(sp);
     open(pop.querySelector(".card"));
@@ -274,7 +278,7 @@ const AnimalCards = (() => {
     }
     if (!ready) { count.textContent = ""; box.innerHTML = message("Loading species…"); return; }
 
-    const all = byCountry.get(country) || [];
+    const all = speciesOf(country);
     const list = all.filter(sp =>
       (!query || sp.name.toLowerCase().includes(query) || sp.sci.toLowerCase().includes(query)) &&
       (!status || (status === "EXT" ? isExtinct(sp) : sp.iucn === status)));
@@ -283,7 +287,7 @@ const AnimalCards = (() => {
       ? `${all.length} species`
       : `${list.length} of ${all.length} species`;
 
-    if (!all.length) box.innerHTML = message("No mammal records for this country.");
+    if (!all.length) box.innerHTML = message(TimeFilter.getRange() ? "No mammals described in the selected years for this country." : "No mammal records for this country.");
     else if (!list.length) box.innerHTML = message("No mammals match your search.");
     else {
       box.innerHTML = list.map(card).join("");
@@ -291,6 +295,16 @@ const AnimalCards = (() => {
       const el = openId !== null && box.querySelector(`.card[data-id="${openId}"]`);
       if (el) open(el); else openId = null;
     }
+  }
+
+  function refreshTime() {
+    refresh();
+    const pop = $("card-pop");
+    if (pop.hidden) return;
+    const cardEl = pop.querySelector(".card");
+    const sp = cardEl && findSpecies(Number(cardEl.dataset.id));
+    if (!sp || !TimeFilter.matches(sp)) hideCard();
+    else open(cardEl);
   }
 
   const isExtinct = sp => sp.extinct === 1 || sp.iucn === "EX" || sp.iucn === "EW";
@@ -388,10 +402,13 @@ const AnimalCards = (() => {
 
   /** 命名年份：全部物种按年代的直方图，点亮本物种所在的年代 */
   function discoveredHtml(sp) {
-    const max = Math.max(...yearBins, 1);
+    const range = TimeFilter.getRange();
+    const bins = range ? yearBins.map(() => 0) : yearBins;
+    if (range) for (const record of filteredSpecies()) bins[Math.floor((record.year - binStart) / BIN)]++;
+    const max = Math.max(...bins, 1);
     const mine = Math.floor((sp.year - binStart) / BIN);
-    const bars = yearBins.map((c, i) =>
-      `<i class="${i === mine ? "on" : ""}" style="height:${Math.max(c / max * 100, 4)}%" title="${binStart + i * BIN}s: ${c} species described"></i>`).join("");
+    const bars = bins.map((c, i) =>
+      `<i class="${i === mine ? "on" : ""}" style="height:${c / max * 100}%" title="${binStart + i * BIN}s: ${c} species described${range ? " in selected years" : ""}"></i>`).join("");
     return section("Described",
       `<div class="hist">${bars}</div><div class="hist-axis"><span>${yearMin}</span><span>${yearMax}</span></div>` +
       `<p class="note">Described in <b>${sp.year}</b></p>`);
@@ -481,5 +498,5 @@ const AnimalCards = (() => {
     ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>` : "";
   const hash = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
 
-  return { load, bindControls, setCountry, byContinent, speciesOf, allSpecies, isReady, getLoadError, showCard, hideCard, threatOf, rangeOf, threatRange, rangeText, rangeTip, setContinentColors, IUCN_LABEL };
+  return { load, bindControls, setCountry, byContinent, speciesOf, allSpecies, filteredSpecies, refreshTime, isReady, getLoadError, showCard, hideCard, threatOf, rangeOf, threatRange, rangeText, rangeTip, setContinentColors, IUCN_LABEL };
 })();

@@ -221,7 +221,7 @@ const CountryCharts = (() => {
     if (err) { body.replaceChildren(el("p", "cmsg", `Could not load species data (${err.message}). Open the page through a local server, not by double-clicking the file.`)); return; }
     if (!AnimalCards.isReady()) { body.replaceChildren(el("p", "cmsg", "Loading species…")); return; }
     const species = AnimalCards.speciesOf(country);
-    if (!species.length) { body.replaceChildren(el("p", "cmsg", "No mammal records for this country.")); return; }
+    if (!species.length) { body.replaceChildren(el("p", "cmsg", TimeFilter.getRange() ? "No mammal records in the selected years." : "No mammal records for this country.")); return; }
 
     const chart = CHARTS.find(c => c.id === chartId);
     const { title, intro, rows, crumbs, grouped, note } = chart.view(species, { path: pathOf[chartId] || [], showAll });
@@ -328,5 +328,11 @@ const CountryCharts = (() => {
   }
   const hideTip = () => { tip.style.opacity = 0; };
 
-  return { bind, setCountry };
+  function refreshTime() {
+    pathOf = {};
+    showAll = false;
+    render();
+  }
+
+  return { bind, setCountry, refreshTime };
 })();

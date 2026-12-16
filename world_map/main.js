@@ -206,6 +206,24 @@ function assignCountryColors(features) {
 }
 
 /* ---- 按国家高亮（弦图点击某条弦时使用） ---- */
+let timeCountryCounts = new Map(), timeContinentCounts = new Map();
+
+function refreshMapTime() {
+  timeCountryCounts = new Map();
+  timeContinentCounts = new Map();
+  if (AnimalCards.isReady()) {
+    const add = (counts, entries) => {
+      for (const name of new Set(entries.map(c => c.name))) counts.set(name, (counts.get(name) || 0) + 1);
+    };
+    for (const sp of AnimalCards.filteredSpecies()) {
+      add(timeCountryCounts, sp.countries);
+      add(timeContinentCounts, sp.continents);
+    }
+  }
+  document.getElementById("discovery-map-note").hidden = !TimeFilter.getRange();
+  if (countries.length) { onLeave(); paint(); }
+}
+
 let highlight = null;     // { countries: Map(国家名 → 颜色), continents: Map(大洲名 → 颜色) }；null = 正常配色
 
 /** 高亮指定的国家或大洲（各用自己的颜色），其余国家变灰；传 null 恢复正常配色 */
@@ -246,8 +264,13 @@ function update(animate = true) {
 
 /** 按 state（以及高亮）给国家上色 */
 function paint() {
+  const activeRange = TimeFilter.getRange();
+  document.getElementById("discovery-map-note-text").textContent = highlight
+    ? "Grey: outside shared-species highlight or no records in selected years"
+    : "Grey: no mapped records in selected years";
   g.selectAll("path")
     .style("fill", d => {
+      if (activeRange && AnimalCards.isReady() && !timeCountryCounts.get(countryName(d))) return "#dcd8cd";
       if (highlight) {                     // 高亮模式：被选中的国家 / 大洲保持自己的颜色，其余浅灰
         return (highlight.countries && highlight.countries.get(countryName(d)))
           || (highlight.continents && highlight.continents.get(d.continent)) || "#dcd8cd";
@@ -296,6 +319,10 @@ function onEnter(e, d) {
     d3.select(this).classed("hover", true);
     label = countryName(d);
   }
+  if (AnimalCards.isReady()) {
+    const n = (state.level === "world" ? timeContinentCounts.get(d.continent) : timeCountryCounts.get(countryName(d))) || 0;
+    label += ` · ${n.toLocaleString("en-US")} species`;
+  }
   tooltip.text(label).style("opacity", 1);
 }
 
@@ -306,7 +333,13 @@ function onLeave() {
 
 svg.on("click", goBack);                                   // 点击海洋（空白处）返回上一层
 document.getElementById("panel-close").onclick = goBack;   // 面板右上角 × 按钮
-document.addEventListener("keydown", e => { if (e.key === "Escape") goBack(); });   // Esc 键
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  if (DiscoveryStreamgraph.isOpen() && document.activeElement?.closest("#discovery-panel")) {
+    DiscoveryStreamgraph.close();
+    document.getElementById("discovery-open").focus();
+  } else goBack();
+});   // Esc 键
 
 /* =====================================================================
  * 面包屑导航：World › Asia › China
@@ -344,10 +377,20 @@ function renderPanel() {
   CountryCharts.setCountry(countryName(d));   // 统计图（country_charts.js），仅在 Charts 标签页时才会真正绘制
 }
 
-AnimalCards.load();            // 预先读取物种数据，用户点进国家时通常已经就绪
+AnimalCards.load().then(refreshMapTime);            // 预先读取物种数据，用户点进国家时通常已经就绪
 AnimalCards.bindControls();    // 绑定搜索框和 IUCN 筛选下拉框
 CountryCharts.bind();          // 绑定 Species / Charts 标签页切换
 MammalTree.init();             // 左上角的哺乳动物树（mammal_tree.js）
 RealmChord.init();             // 顶栏 "Realm links" 弦图（realm_chord.js）
 // 卡片详情里的大洲色块要和地图同色：把大洲颜色交给 AnimalCards
 AnimalCards.setContinentColors(Object.fromEntries(Object.entries(CONTINENTS).map(([k, v]) => [k, v.color])));
+
+// One year filter updates each existing view. Invalidate the tree before
+// rendering cards, since an expanded card asks the tree for its lineage.
+TimeFilter.subscribe(MammalTree.refreshTime);
+TimeFilter.subscribe(AnimalCards.refreshTime);
+TimeFilter.subscribe(CountryCharts.refreshTime);
+TimeFilter.subscribe(RealmChord.refreshTime);
+TimeFilter.subscribe(refreshMapTime);
+AuthorityTimeline.init();
+DiscoveryStreamgraph.init();

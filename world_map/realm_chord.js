@@ -17,6 +17,7 @@ const RealmChord = (() => {
   const HW = 400, HH = 64, BIN = 10;         // 时间直方图尺寸与分箱
 
   let open = false, built = false;
+  let syncTimeBrush = () => {};
   let years = null;                          // 时间刷选 [起, 止]；null = 全部
   let data = null;                           // 当前层级 + 时间段的统计结果
   let viewKey = null;                        // 当前画的是哪个层级（大洲|选中国家），变化时才重画
@@ -45,7 +46,7 @@ const RealmChord = (() => {
   }
 
   function compute() {
-    const species = AnimalCards.allSpecies().filter(s => !years || (s.year >= years[0] && s.year <= years[1]));
+    const species = AnimalCards.filteredSpecies();
     const ctx = context(species);
     const groups = ctx.groups.map((x, i) => ({ ...x, i, total: 0, only: 0 }));
     const byName = new Map(groups.map(x => [x.name, x]));
@@ -258,19 +259,30 @@ const RealmChord = (() => {
     for (const t of [start, 1800, 1850, 1900, 1950, 2000])
       svg.append("text").attr("x", x(t)).attr("y", HH - 2).attr("text-anchor", t === start ? "start" : "middle").text(t);
 
-    const brush = d3.brushX().extent([[0, 0], [HW, HH - 14]]).on("brush end", e => {
-      let range = null;
-      if (e.selection) {
-        const [a, b] = e.selection.map(v => Math.round(x.invert(v) / BIN) * BIN);   // 对齐到整十年
-        range = [a, Math.max(b, a + BIN) - 1];
-      }
-      bars.classed("off", d => range !== null && (d.y < range[0] || d.y > range[1]));
+    const showRange = range => {
+      bars.classed("off", d => range !== null && (d.y + BIN - 1 < range[0] || d.y > range[1]));
       $("chord-years").textContent = range ? `${range[0]}–${range[1]}` : "All years";
-      if (String(range) === String(years)) return;
-      years = range;
-      draw();
-    });
-    svg.append("g").attr("class", "brush").call(brush);
+    };
+    const brush = d3.brushX().extent([[0, 0], [HW, HH - 14]])
+      .on("end", e => {
+        if (!e.sourceEvent) return; // ignore programmatic moves from TimeFilter
+        let range = null;
+        if (e.selection) {
+          const [left, right] = e.selection.map(x.invert);
+          const a = Math.floor((left + 1e-7) / BIN) * BIN;
+          const b = Math.ceil((right - 1e-7) / BIN) * BIN - 1;
+          range = [a, Math.max(a, b)];
+        }
+        TimeFilter.setRange(range, "chord");
+        syncTimeBrush();
+      });
+    const brushGroup = svg.append("g").attr("class", "brush").call(brush);
+    syncTimeBrush = () => {
+      const range = TimeFilter.getRange();
+      showRange(range);
+      brushGroup.call(brush.move, range ? [x(range[0]), x(range[1] + 1)] : null);
+    };
+    syncTimeBrush();
   }
 
   /* ------------------------------ 打开 / 关闭 ------------------------------ */
@@ -301,5 +313,15 @@ const RealmChord = (() => {
     $("chord-close").addEventListener("click", () => toggle(false));
   }
 
-  return { init, refresh };
+  function refreshTime() {
+    years = TimeFilter.getRange();
+    syncTimeBrush();
+    if (!open) return;
+    selected = null;
+    AnimalCards.hideCard();
+    highlightCountries(null);
+    draw();
+  }
+
+  return { init, refresh, refreshTime };
 })();
