@@ -1,6 +1,4 @@
-/* One shared, inclusive description-year filter for every atlas view.
- * null means the complete dataset. The original species array is never mutated.
- */
+/* Global year filter */
 const TimeFilter = (() => {
   let domain = null;
   let range = null;
@@ -25,7 +23,6 @@ const TimeFilter = (() => {
     const next = normalize(value);
     if ((!next && !range) || (next && range && next[0] === range[0] && next[1] === range[1])) return false;
     range = next;
-    // One broken view should not prevent the remaining views from updating.
     for (const listener of [...listeners]) {
       try { listener(copy(range), source); }
       catch (error) { console.error("TimeFilter listener failed:", error); }

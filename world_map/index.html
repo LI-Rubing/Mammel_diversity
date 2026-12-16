@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="discovery.css">
 </head>
 <body>
-  <!-- ========== 顶栏：标题 + 面包屑导航（面包屑由 main.js 的 renderBreadcrumb 动态生成） ========== -->
+  <!-- Top bar -->
   <header id="topbar">
     <h1>Mammal Diversity <small>ATLAS</small></h1>
     <nav id="breadcrumb" aria-label="Breadcrumb"></nav>
@@ -17,7 +17,6 @@
       <button id="discovery-clear-global" type="button" title="Clear global year filter" aria-label="Clear global year filter">×</button>
     </div>
     <button id="discovery-open" type="button" aria-controls="discovery-panel" aria-expanded="false">Discovery history</button>
-    <!-- 打开大窗口自由探索整棵哺乳动物树（mammal_tree.js 绑定） -->
     <button id="chord-open" type="button" title="Species shared between continents or countries">Shared species</button>
     <button id="tree-explore" type="button" title="Explore the whole mammal tree">
       <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -29,8 +28,8 @@
   </header>
 
   <main id="layout">
-    <!-- ========== 左侧：地图区域。进入国家层后宽度会被右侧面板挤压变小 ========== -->
-    <!-- ========== 物种共享弦图（realm_chord.js）：打开时占左侧一栏，地图自动缩窄 ========== -->
+    <!-- Map -->
+    <!-- Chord diagram -->
     <aside id="chord-panel" aria-hidden="true" aria-label="Shared species">
       <div class="chord-head">
         <h2 id="chord-title">Shared species</h2>
@@ -47,12 +46,12 @@
     </aside>
 
     <section id="map-wrap">
-      <svg id="map"></svg>                                <!-- D3 在这里绘制所有国家的 <path> -->
-      <div id="map-hint">Click a continent to explore</div> <!-- 左下角操作提示，随层级变化 -->
+      <svg id="map"></svg>
+      <div id="map-hint">Click a continent to explore</div>
       <div id="discovery-map-note" hidden><i aria-hidden="true"></i><span id="discovery-map-note-text">Grey: no mapped records in selected years</span></div>
-      <div id="tooltip" role="tooltip"></div>              <!-- 鼠标悬停提示框 -->
+      <div id="tooltip" role="tooltip"></div>
 
-      <!-- 哺乳动物树（mammal_tree.js）：左上角。默认收起成一个按钮，点开后是小窗，可放大。 -->
+      <!-- Mammal tree -->
       <div id="tree-widget" data-mode="min">
         <button id="tree-pill" type="button" title="Show the mammal family tree">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -72,38 +71,35 @@
             <button id="tree-size" type="button" title="Larger">⤢</button>
             <button id="tree-min" type="button" title="Minimise">–</button>
           </div>
-          <div id="tree-scroll"></div>   <!-- 树的内容由 mammal_tree.js 生成 -->
+          <div id="tree-scroll"></div>
         </div>
       </div>
     </section>
 
-    <!-- 弦图里点物种时弹出的单张动物卡片（animal_cards.js 的 showCard）：占一栏，地图自动缩窄，不遮挡高亮的国家 -->
+    <!-- Popup card -->
     <div id="card-pop" hidden>
       <button class="pop-close" type="button" title="Close">×</button>
       <div class="pop-body"></div>
     </div>
 
-    <!-- ========== 右侧：国家详情面板。默认宽度为 0（隐藏），国家层时展开 ========== -->
+    <!-- Country panel -->
     <aside id="panel" aria-hidden="true" data-tab="species">
-      <!-- 面板头部：国家名 + 关闭按钮 -->
       <div id="panel-head">
         <div>
           <h2 id="panel-title">—</h2>
           <p id="panel-sub"></p>
-          <p id="panel-count"></p>   <!-- "N species" / "n of N species"，由 animal_cards.js 更新 -->
+          <p id="panel-count"></p>
         </div>
         <button id="panel-close" title="Back to continent (Esc)">×</button>
       </div>
 
-      <!-- 标签页：物种卡片 / 统计图（切换由 country_charts.js 的 bind() 处理，状态记在 #panel 的 data-tab 上） -->
       <div id="tabs" role="tablist">
         <button role="tab" data-tab="species" aria-selected="true">Species</button>
         <button role="tab" data-tab="charts" aria-selected="false">Charts</button>
       </div>
 
-      <!-- ========== 标签页一：物种卡片 ========== -->
+      <!-- Species tab -->
       <div id="species-view">
-      <!-- 工具栏：搜索框 + 筛选下拉框（由 animal_cards.js 绑定） -->
       <div id="toolbar">
         <input id="search" type="search" placeholder="Search species…" autocomplete="off">
         <select id="filter">
@@ -120,19 +116,18 @@
         </select>
       </div>
 
-      <!-- 动物卡片列表容器：内容由 animal_cards.js 生成，超出高度时可上下滚动 -->
       <div id="cards"></div>
       </div>
 
-      <!-- ========== 标签页二：统计图，内容由 country_charts.js 生成 ========== -->
+      <!-- Charts tab -->
       <div id="charts-view">
-        <div id="chart-nav" class="seg"></div>     <!-- 统计图类型 -->
-        <div id="chart-body"></div>                <!-- 当前统计图（含下钻面包屑） -->
+        <div id="chart-nav" class="seg"></div>
+        <div id="chart-body"></div>
       </div>
     </aside>
   </main>
 
-  <!-- Discovery history: the two temporal views share the same year filter. -->
+  <!-- Discovery history -->
   <section id="discovery-panel" hidden aria-label="Discovery history">
     <div class="discovery-header">
       <div class="discovery-header-title">
@@ -207,13 +202,13 @@
     <div id="authority-tip" class="discovery-tip" role="tooltip" hidden></div>
   </section>
 
-  <!-- D3 v7（从 cdnjs 加载，需要联网）；然后是我们自己的逻辑 -->
+  <!-- Scripts -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
   <script src="time_filter.js"></script>
-  <script src="animal_cards.js"></script>   <!-- 动物卡片：必须在 main.js 之前 -->
-  <script src="mammal_tree.js"></script>      <!-- 哺乳动物树：依赖 AnimalCards 和 d3 -->
-  <script src="realm_chord.js"></script>      <!-- 物种共享弦图 -->
-  <script src="country_charts.js"></script>   <!-- 统计图：依赖 AnimalCards -->
+  <script src="animal_cards.js"></script>
+  <script src="mammal_tree.js"></script>
+  <script src="realm_chord.js"></script>
+  <script src="country_charts.js"></script>
   <script src="authority_timeline.js"></script>
   <script src="discovery_streamgraph.js"></script>
   <script src="main.js"></script>

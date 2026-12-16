@@ -1,31 +1,9 @@
-/* =====================================================================
- * 国家统计图
- *
- * 右侧面板的 "Charts" 标签页：针对当前国家的物种做统计，用横向条形图显示。
- * 数据来自 AnimalCards.speciesOf(国家名)，所以必须在 animal_cards.js 之后引入。
- *
- * 对外接口：
- *   CountryCharts.bind()             绑定标签页切换，页面初始化时调用一次
- *   CountryCharts.setCountry(name)   切换国家并重绘当前统计图（保持在当前标签页，便于对比不同国家）
- *
- * 增加新统计图：往下面的 CHARTS 数组里加一项即可，不需要改其他代码。每一项：
- *   id, label                  按钮上的名称
- *   view(species, state)       返回要显示的内容：
- *       title    标题
- *       intro    一句话说明
- *       rows     [{ label, sub, value, cls, tip:[提示框第二行...], drill }]
- *                drill 可选：点击该行后要进入的路径（数组）；有的话该行可点击（用于下钻）
- *       crumbs   可选。面包屑 [{ label, path }]，点击后回到该路径；最后一项是当前位置
- *       grouped  可选。长尾是否已折叠为 "Other"（是则显示 "Show all groups" 按钮）
- *       note     图表下方的补充文字（字符串数组，一项一行）
- *   state = { path, showAll }：path 是当前下钻路径（数组，初始为空），showAll 表示展开了长尾
- * ===================================================================== */
+/* Country charts */
 const CountryCharts = (() => {
-  const IUCN_ORDER = ["LC", "NT", "VU", "EN", "CR", "EW", "EX", "DD", "NE"];   // 从安全到灭绝，最后是"没有结论"的两类
-  const THREATENED = ["VU", "EN", "CR"];       // IUCN 定义的"受威胁"三级
-  const TOP_N = 15;                            // 每层默认只显示前 15 个，其余折叠为 Other
+  const IUCN_ORDER = ["LC", "NT", "VU", "EN", "CR", "EW", "EX", "DD", "NE"];
+  const THREATENED = ["VU", "EN", "CR"];
+  const TOP_N = 15;
 
-  // 分类下钻的三个层级：目 → 科 → 属，每一层只看上一层所选类群的内部
   const TAXON_RANKS = ["order", "family", "genus"];
   const PLURAL = { order: "orders", family: "families", genus: "genera" };
   const RANK_HELP = {
@@ -37,13 +15,13 @@ const CountryCharts = (() => {
   const pct = (v, total) => !total ? "0%" : (v && Math.round(100 * v / total) === 0 ? "<1%" : Math.round(100 * v / total) + "%");
   const isThreatened = sp => THREATENED.includes(sp.iucn);
 
-  /** 补充说明里共用的一行：有多少物种在该国的记录是存疑的 */
+  /** Uncertain records */
   const uncertainNote = species => {
     const n = species.filter(s => s.uncertain).length;
     return n ? `Includes ${n} species whose occurrence in this country is uncertain.` : null;
   };
 
-  /** 受威胁比例区间的一行：value 是物种数（排序/提示用），range 决定条的画法 */
+  /** Threat range row */
   function rangeRow(label, members, cls, head, c, isOther) {
     const r = AnimalCards.threatRange(members);
     return {
@@ -53,15 +31,11 @@ const CountryCharts = (() => {
     };
   }
 
-  /**
-   * 目 → 科 → 属 的下钻视图（"Taxonomy" 和 "Threat range" 共用）。
-   * cfg.row(name, members, ctx) 生成一行；cfg.other(restCount, restMembers, ctx) 生成"Other"行。
-   */
+  /** Order, family, genus drill-down */
   function taxonView(species, { path, showAll }, cfg) {
-    const level = path.length;                    // 0 = 看各个目，1 = 看某个目里的科，2 = 看某个科里的属
+    const level = path.length;
     const rank = TAXON_RANKS[level];
-    const scope = path.length ? path[path.length - 1] : null;      // 当前所在的类群名
-    // 只保留属于当前路径（如 目=Rodentia、科=Cricetidae）的物种
+    const scope = path.length ? path[path.length - 1] : null;
     const subset = species.filter(s => path.every((v, i) => s[TAXON_RANKS[i]] === v));
     const total = subset.length;
 
@@ -73,7 +47,7 @@ const CountryCharts = (() => {
     const list = [...groups].map(([name, members]) => ({ name, members }))
       .sort((a, b) => b.members.length - a.members.length || a.name.localeCompare(b.name));
 
-    const canDrill = level < TAXON_RANKS.length - 1;       // 属是最后一层，不能再点
+    const canDrill = level < TAXON_RANKS.length - 1;
     const of = scope ? `in ${scope}` : "in this country";
     const ctx = { rank, total, of };
     const cut = showAll ? list.length : TOP_N;
@@ -89,7 +63,6 @@ const CountryCharts = (() => {
       title: cfg.title(rank, scope),
       intro: cfg.intro(rank),
       rows,
-      // 面包屑：All orders › Rodentia › Cricetidae，点前面的回到那一层
       crumbs: [{ label: "All orders", path: [] }, ...path.map((v, i) => ({ label: v, path: path.slice(0, i + 1) }))],
       grouped: list.length > TOP_N,
       note: [`${list.length} ${PLURAL[rank]} ${of}, ${total} species`, ...(cfg.note ? cfg.note(subset) : []), uncertainNote(subset)].filter(Boolean),
@@ -160,19 +133,18 @@ const CountryCharts = (() => {
     },
   ];
 
-  /* ------------------------------ 状态 ------------------------------ */
+  /* State */
   let country = null;
   let chartId = CHARTS[0].id;
-  let pathOf = {};                // 每个统计图当前的下钻路径：{ taxon: ["Rodentia", "Cricetidae"] }
+  let pathOf = {};
   let showAll = false;
 
   const $ = id => document.getElementById(id);
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-  const tip = document.createElement("div");      // 悬停提示框（全页共用一个）
+  const tip = document.createElement("div");
   tip.id = "chart-tip";
   document.body.appendChild(tip);
 
-  /** 创建元素的小工具。文字一律用 textContent，数据里的名称不会被当作 HTML 解析 */
   function el(tag, cls, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -180,7 +152,7 @@ const CountryCharts = (() => {
     return e;
   }
 
-  /* ------------------------------ 标签页 ------------------------------ */
+  /* Tabs */
 
   function bind() {
     document.querySelectorAll("#tabs button").forEach(btn => btn.addEventListener("click", () => {
@@ -192,14 +164,12 @@ const CountryCharts = (() => {
 
   function setCountry(name) {
     country = name;
-    pathOf = {};                  // 换国家后原来的目/科不一定存在，下钻路径回到最顶层
+    pathOf = {};
     showAll = false;
     render();
-    // 物种数据还没加载完时，等加载完再画（期间显示 Loading）
     if (!AnimalCards.isReady()) AnimalCards.load().then(() => { if (country === name) render(); });
   }
 
-  /** 进入某条下钻路径（点击条形或面包屑） */
   function go(path) {
     pathOf[chartId] = path;
     showAll = false;
@@ -207,14 +177,13 @@ const CountryCharts = (() => {
     $("chart-body").scrollTop = 0;
   }
 
-  /* ------------------------------ 渲染 ------------------------------ */
+  /* Render */
 
   function render() {
-    if (country === null || $("panel").dataset.tab !== "charts") return;   // 不在统计图标签页时不用画
+    if (country === null || $("panel").dataset.tab !== "charts") return;
     hideTip();
     const nav = $("chart-nav"), body = $("chart-body");
 
-    // 统计图类型按钮
     nav.replaceChildren(...CHARTS.map(c => segButton(c.label, c.id === chartId, () => { chartId = c.id; showAll = false; render(); })));
 
     const err = AnimalCards.getLoadError();
@@ -225,12 +194,12 @@ const CountryCharts = (() => {
 
     const chart = CHARTS.find(c => c.id === chartId);
     const { title, intro, rows, crumbs, grouped, note } = chart.view(species, { path: pathOf[chartId] || [], showAll });
-    // 条的比例只按单个类群算；"Other" 是许多类群的合计，画成条会比任何单个类群都长而误导，所以它不画条、不参与比例
+    // "Other" is a sum, so no bar
     const max = Math.max(...rows.filter(r => r.cls !== "other" && r.range === undefined).map(r => r.value), 1);
     const drillable = rows.some(r => r.drill);
 
     const frag = [];
-    if (crumbs && crumbs.length > 1) frag.push(crumbBar(crumbs));        // 只有下钻过才显示面包屑
+    if (crumbs && crumbs.length > 1) frag.push(crumbBar(crumbs));
     frag.push(el("h3", "ctitle", title), el("p", "cintro", intro));
 
     const list = el("div", "crows");
@@ -256,7 +225,6 @@ const CountryCharts = (() => {
     return b;
   };
 
-  /** 面包屑：除最后一项（当前位置）外都可点击返回 */
   function crumbBar(crumbs) {
     const bar = el("nav", "ccrumb");
     bar.setAttribute("aria-label", "Chart level");
@@ -270,11 +238,7 @@ const CountryCharts = (() => {
     return bar;
   }
 
-  /**
-   * 一行条形：左边名称，中间条（从基线开始，末端圆角），条末端标数值。
-   * 每一行都是悬停/键盘聚焦目标，提示框显示数值、占比等；数值本身已直接标在条末端，不依赖悬停。
-   * drillable=true 时，有 drill 的行可点击进入下一层，并在行末显示 ›（没有 drill 的行也留出位置，保持对齐）。
-   */
+  /** Bar row */
   function barRow(r, max, drillable) {
     const row = el("div", "crow" + (r.drill ? " drill" : ""));
     row.tabIndex = 0;
@@ -285,7 +249,6 @@ const CountryCharts = (() => {
     if (r.sub) label.appendChild(el("small", null, r.sub));
     const track = el("div", "ctrack");
     if (r.range !== undefined) {
-      // 区间行：固定 0–100% 的刻度，浅色段到上限，深色段到下限
       const rg = el("div", "crange");
       if (r.range) {
         const hi = el("i", "hi"), lo = el("i", "lo");
@@ -315,13 +278,11 @@ const CountryCharts = (() => {
     return row;
   }
 
-  /* ------------------------------ 提示框 ------------------------------ */
+  /* Tooltip */
 
   function showTip(r, x, y) {
-    // 数值最醒目，名称和说明在后（读者已经看到了这一行，想要的是数字）
     tip.replaceChildren(el("strong", null, r.head || `${r.value} species`), ...r.tip.map(t => el("span", null, t)));
     tip.style.opacity = 1;
-    // 面板在窗口右侧，放不下时翻到鼠标左边
     const w = tip.offsetWidth, h = tip.offsetHeight;
     tip.style.left = (x + 14 + w > innerWidth ? x - 14 - w : x + 14) + "px";
     tip.style.top = (y + 14 + h > innerHeight ? y - 14 - h : y + 14) + "px";

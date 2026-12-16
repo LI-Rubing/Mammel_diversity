@@ -1,36 +1,22 @@
-/* =====================================================================
- * 物种共享弦图（关系视图），跟随地图层级
- *
- *   世界层：弧 = 七大洲；弦 = 两个大洲共享的物种
- *   大洲 / 国家层：弧 = 该大洲内物种最多的 10 个国家（当前选中的国家一定在内）；弦 = 两国共享的物种
- *   悬停弧：只突出相连的弦，显示独有物种数；悬停弦：显示共享数；点击弧：进入该大洲 / 国家
- *   点击弦：列出共享物种，并在世界地图上高亮它们分布的国家
- *   下方年代直方图可以框选（时间刷选），只统计该时间段内发现（命名）的物种
- *
- * 依赖：d3、AnimalCards（全部物种）、MammalTree（点物种名时在树上定位）、
- *       main.js 的 atlasContext() / goContinent() / goCountry() / highlightCountries()（运行时调用）。
- * ===================================================================== */
+/* Shared species chord diagram */
 const RealmChord = (() => {
-  const TOP = 10;                            // 国家层最多画几个国家（再多弦就看不清了）
-  const R = 128, R_IN = 116;                 // 弧的外/内半径
-  const GAP = 0.025;                         // 弧之间的缝（弧度）
-  const HW = 400, HH = 64, BIN = 10;         // 时间直方图尺寸与分箱
+  const TOP = 10;
+  const R = 128, R_IN = 116;
+  const GAP = 0.025;
+  const HW = 400, HH = 64, BIN = 10;
 
   let open = false, built = false;
   let syncTimeBrush = () => {};
-  let years = null;                          // 时间刷选 [起, 止]；null = 全部
-  let data = null;                           // 当前层级 + 时间段的统计结果
-  let viewKey = null;                        // 当前画的是哪个层级（大洲|选中国家），变化时才重画
-  let selected = null;                       // 选中的弦 key "A|B"
+  let years = null;
+  let data = null;
+  let viewKey = null;
+  let selected = null;
   const $ = id => document.getElementById(id);
   const fmt = n => n.toLocaleString();
 
-  /* ------------------------------ 统计 ------------------------------ */
+  /* Data */
 
-  /**
-   * 按当前地图层级决定"弧是谁"：返回 { level, groups: [{name,color,target}], field, only }
-   * field 是物种记录里要读的列表（continents 或 countries）
-   */
+  /** Arcs depend on map level */
   function context(species) {
     const ctx = atlasContext();
     if (!ctx.continent)
@@ -41,7 +27,7 @@ const RealmChord = (() => {
     const ranked = ctx.members.filter(m => count.get(m.name) > 0).sort((a, b) => count.get(b.name) - count.get(a.name));
     const top = ranked.slice(0, TOP);
     const sel = ranked.find(m => m.name === ctx.country);
-    if (sel && !top.includes(sel)) top[top.length - 1] = sel;       // 选中的国家一定画出来
+    if (sel && !top.includes(sel)) top[top.length - 1] = sel;
     return { level: "continent", continent: ctx.continent, field: "countries", groups: top, rest: ranked.length - top.length };
   }
 
@@ -57,7 +43,7 @@ const RealmChord = (() => {
       const rs = all.filter(r => byName.has(r)).sort((a, b) => byName.get(a).i - byName.get(b).i);
       if (rs.length) n++;
       for (const r of rs) byName.get(r).total++;
-      // "独有" = 这个物种在数据里只记录了这一个大洲 / 国家
+      // Found nowhere else
       if (all.length === 1 && rs.length === 1) byName.get(rs[0]).only++;
       for (let i = 0; i < rs.length; i++)
         for (let j = i + 1; j < rs.length; j++) {
@@ -69,11 +55,7 @@ const RealmChord = (() => {
     return { ...ctx, groups, byName, pairs: [...pairs.values()].sort((x, y) => y.species.length - x.species.length), n };
   }
 
-  /**
-   * 计算弧和弦的角度。弦的两端在各自弧内依次排开。
-   * 弧长：世界层 = 物种数（若共享总量超过物种数则按共享总量，否则弦放不下）；
-   *       国家层 = 共享总量（相邻国家的物种大多相同，共享总量远大于物种数）。
-   */
+  /** Arc and ribbon angles */
   function layout({ level, groups, pairs }) {
     const shown = groups.filter(r => r.total > 0);
     for (const r of shown) {
@@ -83,7 +65,7 @@ const RealmChord = (() => {
     }
     const sum = d3.sum(shown, r => r.weight);
     if (!sum) return { arcs: [], ribbons: [] };
-    const unit = (2 * Math.PI - GAP * shown.length) / sum;      // 一个物种对应的弧度
+    const unit = (2 * Math.PI - GAP * shown.length) / sum;
     const pos = new Map(shown.map((r, i) => [r.name, i]));
     const n = shown.length;
     let angle = 0;
@@ -91,7 +73,6 @@ const RealmChord = (() => {
       r.startAngle = angle;
       r.endAngle = angle + r.weight * unit;
       angle = r.endAngle + GAP;
-      // 按对端在圆上的相对方向排序，弦之间少交叉
       const off = p => (i - pos.get(p.a === r.name ? p.b : p.a) + n) % n;
       let at = r.startAngle;
       for (const p of [...r.mine].sort((x, y) => off(x) - off(y))) {
@@ -103,7 +84,7 @@ const RealmChord = (() => {
     return { arcs: shown, ribbons: pairs };
   }
 
-  /* ------------------------------ 绘制 ------------------------------ */
+  /* Drawing */
 
   function draw() {
     if (!AnimalCards.isReady()) {
@@ -126,7 +107,7 @@ const RealmChord = (() => {
       : `The ${arcs.length} countries with the most species${data.rest > 0 ? ` (${data.rest} smaller ones not drawn)` : ""}. Ribbon width = species living in both.`;
 
     const ribbon = d3.ribbon().radius(R_IN - 2);
-    g.append("g").selectAll("path").data([...ribbons].reverse()).join("path")   // 细弦画在上面，才点得到
+    g.append("g").selectAll("path").data([...ribbons].reverse()).join("path")   // Thin ribbons on top
       .attr("class", "ribbon")
       .attr("d", p => ribbon({ source: p.ends[p.a], target: p.ends[p.b] }))
       .attr("fill", ribbonColor)
@@ -157,13 +138,12 @@ const RealmChord = (() => {
     });
 
     if (!arcs.length) g.append("text").attr("text-anchor", "middle").text("No species in this time range.");
-    if (selected && !data.pairs.some(p => p.key === selected)) selected = null;   // 时间段里没有这条弦了
+    if (selected && !data.pairs.some(p => p.key === selected)) selected = null;
     renderTable();
     renderSelection();
     rest();
   }
 
-  /** 弦的颜色 = 两端中物种较多的那一方 */
   const ribbonColor = p => {
     const a = data.byName.get(p.a), b = data.byName.get(p.b);
     return a.total >= b.total ? a.color : b.color;
@@ -173,7 +153,6 @@ const RealmChord = (() => {
   const info = t => { $("chord-info").textContent = t; };
   const focus = keep => d3.selectAll("#chord-svg .ribbon").classed("faded", p => !keep(p));
 
-  /** 鼠标移开：回到"选中的弦"或全部 */
   function rest() {
     const p = data && data.pairs.find(x => x.key === selected);
     if (p) { focus(q => q === p); info(pairText(p)); return; }
@@ -181,7 +160,7 @@ const RealmChord = (() => {
     info(data ? `${fmt(data.n)} species${years ? ` described ${years[0]}–${years[1]}` : ""}. Hover an arc or a ribbon; click a ribbon for details.` : "");
   }
 
-  /* ------------------------------ 选中一条弦 ------------------------------ */
+  /* Selection */
 
   function select(key) {
     selected = selected === key ? null : key;
@@ -197,13 +176,11 @@ const RealmChord = (() => {
     return e;
   }
 
-  /** 物种清单 + 地图高亮 */
   function renderSelection() {
     const box = $("chord-list");
     const p = data.pairs.find(x => x.key === selected);
     if (!p) { box.replaceChildren(); highlightCountries(null); return; }
 
-    // 地图：弦两端的大洲 / 国家用各自的颜色高亮，其余变灰
     const ends = new Map([[p.a, data.byName.get(p.a).color], [p.b, data.byName.get(p.b).color]]);
     highlightCountries(data.level === "world" ? { continents: ends } : { countries: ends });
 
@@ -227,7 +204,7 @@ const RealmChord = (() => {
     box.replaceChildren(head, el("p", "chord-note", `Map: the two ${data.level === "world" ? "continents" : "countries"} are highlighted, everything else is grey. Click a species for its card; the dot shows IUCN status.`), ul);
   }
 
-  /** 全部连接的表格：很细的弦不好点，从这里选 */
+  /** All pairs as a list */
   function renderTable() {
     const t = $("chord-table");
     t.replaceChildren(...data.pairs.map(p => {
@@ -239,7 +216,7 @@ const RealmChord = (() => {
     }));
   }
 
-  /* ------------------------------ 时间刷选 ------------------------------ */
+  /* Year brush */
 
   function buildBrush() {
     built = true;
@@ -265,7 +242,7 @@ const RealmChord = (() => {
     };
     const brush = d3.brushX().extent([[0, 0], [HW, HH - 14]])
       .on("end", e => {
-        if (!e.sourceEvent) return; // ignore programmatic moves from TimeFilter
+        if (!e.sourceEvent) return; // Ignore programmatic moves
         let range = null;
         if (e.selection) {
           const [left, right] = e.selection.map(x.invert);
@@ -285,11 +262,10 @@ const RealmChord = (() => {
     syncTimeBrush();
   }
 
-  /* ------------------------------ 打开 / 关闭 ------------------------------ */
+  /* Open and close */
 
   const currentKey = () => { const c = atlasContext(); return `${c.continent}|${c.country}`; };
 
-  /** 地图层级变化时由 main.js 调用：清掉上一层的选中和高亮，重画 */
   function refresh() {
     if (!open || currentKey() === viewKey) return;
     selected = null;
@@ -299,6 +275,7 @@ const RealmChord = (() => {
 
   function toggle(on = !open) {
     open = on;
+    if (on) closeOtherViews("chord");
     document.body.classList.toggle("chord-view", on);
     $("chord-panel").setAttribute("aria-hidden", !on);
     $("chord-open").classList.toggle("on", on);
@@ -323,5 +300,7 @@ const RealmChord = (() => {
     draw();
   }
 
-  return { init, refresh, refreshTime };
+  const close = () => { if (open) toggle(false); };
+
+  return { init, refresh, refreshTime, close };
 })();

@@ -1,7 +1,4 @@
-/* Discovery history — adapted from the original MDD streamgraph prototype.
- * Full-data overview, a zero-baseline focus chart, and linked time brushing.
- * D3 v7 and AnimalCards supply the rendering primitives and the shared data.
- */
+/* Discovery history streamgraph */
 const DiscoveryStreamgraph = (() => {
   const GROUPS = ["Rodentia", "Chiroptera", "Eulipotyphla", "Primates", "Artiodactyla", "Carnivora", "Other"];
   const COLORS = {
@@ -24,8 +21,7 @@ const DiscoveryStreamgraph = (() => {
   let brush = null, brushLayer = null, xScale = null;
   let dragging = false;
 
-  // Calendar-aligned bins, including incomplete first and last bins.
-  // Each record contributes exactly once, including all 21 smaller orders.
+  // Calendar-aligned bins
   function aggregate(species, size = 5) {
     if (![1, 5].includes(size)) throw new RangeError("Expected one- or five-year bins");
     const valid = species.filter(s => Number.isInteger(s.year));
@@ -55,8 +51,7 @@ const DiscoveryStreamgraph = (() => {
   }
 
   function samples(bins) {
-    // The final sample extends the last bin to its right edge, so a one-year
-    // bin is never shown with zero width. StepAfter avoids invented extrema.
+    // Extend the last bin to its right edge
     const last = bins[bins.length - 1];
     return [...bins, { ...last, start: last.end }];
   }
@@ -114,7 +109,6 @@ const DiscoveryStreamgraph = (() => {
   function yearTicks(maxTicks) {
     const domain = [model.minYear, model.maxYear + 1];
     const ticks = d3.ticks(...domain, maxTicks).filter(t => t > model.minYear && t < model.maxYear && Number.isInteger(t));
-    // Keep endpoint labels and omit nearby interior ticks to avoid collisions.
     const gap = Math.max(1, (model.maxYear - model.minYear) * (maxTicks <= 3 ? .085 : .045));
     return [...new Set([model.minYear, ...ticks.filter(t => t - model.minYear >= gap && model.maxYear - t >= gap), model.maxYear])];
   }
@@ -122,7 +116,7 @@ const DiscoveryStreamgraph = (() => {
   function syncBrush() {
     if (!brushLayer || !xScale) return;
     const range = TimeFilter.getRange();
-    // The upper brush edge is exclusive; the stored end year is inclusive.
+    // Upper brush edge is exclusive
     const pixels = range ? [xScale(range[0]), xScale(range[1] + 1)] : null;
     brushLayer.call(brush.move, pixels);
   }
@@ -130,8 +124,7 @@ const DiscoveryStreamgraph = (() => {
   function rangeFromPixels(selection) {
     if (!selection || !model) return null;
     const [left, right] = selection.map(xScale.invert);
-    // Select whole displayed bins on direct user brushing. External selections
-    // (e.g. the chord brush) retain their exact inclusive bounds.
+    // Snap to whole bins
     const a = Math.floor((left - model.start + 1e-7) / step) * step + model.start;
     const b = Math.ceil((right - model.start - 1e-7) / step) * step + model.start - 1;
     return [Math.max(model.minYear, a), Math.min(model.maxYear, Math.max(a, b))];
@@ -191,7 +184,7 @@ const DiscoveryStreamgraph = (() => {
     axisYears(svg, x, plotBottom, ticks);
     svg.append("text").attr("class", "discovery-axis-label").attr("x", margin.left).attr("y", 13)
       .text(`Vertical thickness = species / ${step === 1 ? "year" : "5 years"}`);
-    // A reference segment gives the otherwise baseline-free thickness a scale.
+    // Scale reference
     const unit = Math.max(1, d3.tickStep(0, maxTotal, 4));
     const sx = W - 82, sy = margin.top + 6;
     const scaleHeight = Math.abs(y(0) - y(unit));
@@ -206,10 +199,10 @@ const DiscoveryStreamgraph = (() => {
     brush = d3.brushX().extent([[margin.left, margin.top], [W - margin.right, plotBottom]])
       .on("start", event => { if (event.sourceEvent) { dragging = true; hideTip(); } })
       .on("end", event => {
-        if (!event.sourceEvent) return; // ignore brush.move, including cross-view synchronization
+        if (!event.sourceEvent) return; // Ignore programmatic moves
         dragging = false;
         TimeFilter.setRange(rangeFromPixels(event.selection), "discovery");
-        syncBrush(); // also snap when the stored range did not change
+        syncBrush();
       });
     brushLayer = svg.append("g").attr("class", "discovery-brush").call(brush);
     brushLayer.on("pointermove", event => {
@@ -233,8 +226,7 @@ const DiscoveryStreamgraph = (() => {
     svg.selectAll("*").remove();
     const width = 365, height = 145, left = 38, right = 10, top = 10, bottom = 25;
     const key = focus || "total";
-    // All individual orders use the same zero baseline and y scale. The total
-    // overview has its own (larger) scale, visibly labelled on the axis.
+    // Shared zero baseline and y scale
     const max = focus ? d3.max(model.bins, b => d3.max(GROUPS, g => b[g])) : d3.max(model.bins, b => b.total);
     const x = d3.scaleLinear().domain([model.minYear, model.maxYear + 1]).range([left, width - right]);
     const y = d3.scaleLinear().domain([0, Math.max(1, max || 0)]).nice(3).range([height - bottom, top]);
@@ -308,6 +300,7 @@ const DiscoveryStreamgraph = (() => {
 
   function setOpen(value) {
     open = value;
+    if (open) closeOtherViews("discovery");
     $("discovery-panel").hidden = !open;
     $("discovery-open").classList.toggle("on", open);
     $("discovery-open").setAttribute("aria-expanded", String(open));

@@ -1,50 +1,17 @@
-/* =====================================================================
- * 动物卡片
- *
- * 负责右侧面板里的物种列表：读取 species.json、按国家取出物种、
- * 渲染卡片、处理搜索与 IUCN 筛选，以及点击卡片后就地展开的详情。
- *
- * 卡片以图形为主、文字为辅：
- *   头部  图标（按科/目选的 emoji）+ 通用名 + 保护等级"风险阶梯"（7 格色块，当前等级点亮）
- *   详情  保护阶梯 / 在哺乳动物树里的位置（逐级占比条，可一键在树上定位）/
- *         分布大洲（用地图同款颜色）/ 命名年份（所有物种的年代直方图里点亮本物种所在年代）
- *         ——其余文字（别名、文献、备注、亚种…）折叠在 "More details" 里，展开时才加载
- *
- * 与其他文件的接口：
- *   AnimalCards.load()              读取 species.json（只会读一次）
- *   AnimalCards.bindControls()      绑定搜索框、筛选框、卡片点击，页面初始化时调用一次
- *   AnimalCards.setCountry(name)    切换到某个国家并渲染；name 是地图里的 properties.NAME
- *   AnimalCards.byContinent(name)   返回某大洲的物种数组（暂未使用）
- *   AnimalCards.speciesOf(name)     返回某国家的全部物种（country_charts.js 使用）
- *   AnimalCards.allSpecies()        返回全部物种，每种一条（mammal_tree.js 用它建树）
- *   AnimalCards.threatRange(list)   一组物种的受威胁比例区间 {lo, hi, a, t, d}（不确定性视图）
- *   AnimalCards.showCard(sp)        在地图上弹出这个物种的卡片（弦图的物种清单用）；hideCard() 关闭
- *   AnimalCards.isReady()           species.json 是否已加载完成
- *   AnimalCards.getLoadError()      加载失败时返回 Error（其他模块据此显示出错提示，而不是一直转圈）
- *   AnimalCards.setContinentColors(obj)  传入 {大洲名: 颜色}，让详情里的大洲色块与地图一致
- *   AnimalCards.IUCN_LABEL          IUCN 代码 → 全称
- * 依赖：MammalTree（mammal_tree.js，用于树上定位和"位置"小节），只在用户操作时才调用，
- * 所以脚本引入顺序不影响初始化。
- *
- * 数据文件均由 ../preprocess_species.py 生成：
- *   species.json         列表用的精简数据，启动时加载。国家名已与地图对齐。
- *   species_detail.json  详情数据（约 5 MB），只在用户展开 "More details" 时才加载。
- * ===================================================================== */
+/* Animal cards */
 const AnimalCards = (() => {
   const DATA_URL = "species.json";
   const DETAIL_URL = "species_detail.json";
 
-  // IUCN 等级的完整名称
   const IUCN_LABEL = {
     LC: "Least Concern", NT: "Near Threatened", VU: "Vulnerable", EN: "Endangered",
     CR: "Critically Endangered", EW: "Extinct in the Wild", EX: "Extinct",
     DD: "Data Deficient", NE: "Not Evaluated",
   };
-  // 风险阶梯：从安全到灭绝。DD / NE 不在阶梯上（"还没有结论"），单独显示为一个 "?"
+  // DD and NE are off the scale
   const SCALE = ["LC", "NT", "VU", "EN", "CR", "EW", "EX"];
   const CONTINENT_ORDER = ["North America", "South America", "Europe", "Africa", "Asia", "Oceania", "Antarctica"];
-  let continentColors = {};      // 大洲名 → 颜色，由 main.js 通过 setContinentColors 传入，保证卡片和地图同色
-  // 分类阶元的显示名（"More details" 里的完整分类链用）
+  let continentColors = {};
   const RANK_LABEL = {
     subclass: "Subclass", infraclass: "Infraclass", magnorder: "Magnorder", superorder: "Superorder",
     order: "Order", suborder: "Suborder", infraorder: "Infraorder", parvorder: "Parvorder",
@@ -52,8 +19,7 @@ const AnimalCards = (() => {
     subtribe: "Subtribe", genus: "Genus", subgenus: "Subgenus",
   };
 
-  // 卡片图标：纯装饰（不是数据），先按科匹配，匹配不到再按目，都没有就用爪印。
-  // 只列了有合适 emoji 的类群，其余统一用 🐾。
+  // Decorative icons
   const ICON_BY_FAMILY = {
     Felidae: "🐈", Canidae: "🐕", Ursidae: "🐻", Mustelidae: "🦡", Procyonidae: "🦝",
     Phocidae: "🦭", Otariidae: "🦭", Odobenidae: "🦭",
@@ -70,10 +36,7 @@ const AnimalCards = (() => {
     Lagomorpha: "🐇", Pilosa: "🦥", Scandentia: "🐿️", Perissodactyla: "🐴", Proboscidea: "🐘",
     Sirenia: "🌊", Monotremata: "🥚",
   };
-  /* ---- 受威胁比例的不确定区间 ----
-   * 分母：有评估结论的物种（LC NT VU EN CR DD）；NE（未评估）和 EX/EW（已灭绝）不计入。
-   * 下限 = 受威胁(VU+EN+CR) ÷ 分母，即假设所有 DD 都"不受威胁"；
-   * 上限 = (受威胁 + DD) ÷ 分母，即假设所有 DD 都"受威胁"。真实比例落在两者之间。 */
+  /* Threat range: DD as none vs. all threatened */
   const ASSESSED = new Set(["LC", "NT", "VU", "EN", "CR", "DD"]);
   const THREAT = new Set(["VU", "EN", "CR"]);
   const threatOf = sp => ({ a: +ASSESSED.has(sp.iucn), t: +THREAT.has(sp.iucn), d: +(sp.iucn === "DD") });
@@ -88,32 +51,30 @@ const AnimalCards = (() => {
 
   const iconOf = sp => ICON_BY_FAMILY[sp.family] || ICON_BY_ORDER[sp.order] || "🐾";
 
-  let byCountry = new Map();     // 国家名 → 物种数组（每个物种附带 uncertain：该国记录是否存疑）
-  let byContinentMap = new Map();// 大洲名 → 物种数组
-  let allList = [];              // 全部物种（每种一条，不含 uncertain）
-  let ready = false;             // species.json 是否已加载完成
-  let loadError = null;          // 加载失败时的错误信息
-  let loading = null;            // 列表数据的加载 Promise，避免重复请求
+  let byCountry = new Map();
+  let byContinentMap = new Map();
+  let allList = [];
+  let ready = false;
+  let loadError = null;
+  let loading = null;
 
-  // 命名年份直方图（每 10 年一格），用于卡片详情里的"年代"小图
+  // Description-year histogram
   const BIN = 10;
   let yearMin = 1758, yearMax = 2026, binStart = 1750, yearBins = [];
 
-  let detailMap = null;          // id → 详情（species_detail.json），按需加载
+  let detailMap = null;
   let detailLoading = null;
   let detailError = null;
 
-  // 当前视图状态
-  let country = null;            // 当前国家名
-  let query = "";                // 搜索词（已小写）
-  let status = "";               // 筛选值："" 全部 | IUCN 代码 | "EXT" 已灭绝
-  let openId = null;             // 当前展开的物种 id（同一时间只展开一张）
+  let country = null;
+  let query = "";
+  let status = "";
+  let openId = null;
 
   const $ = id => document.getElementById(id);
 
-  /* ------------------------------ 数据 ------------------------------ */
+  /* Data */
 
-  /** 读取并建立 国家→物种、大洲→物种 的索引。重复调用返回同一个 Promise。 */
   function load() {
     if (loading) return loading;
     loading = fetch(DATA_URL)
@@ -124,10 +85,8 @@ const AnimalCards = (() => {
           for (const c of sp.countries) push(byCountry, c.name, { ...sp, uncertain: c.uncertain });
           for (const c of sp.continents) push(byContinentMap, c.name, { ...sp, uncertain: c.uncertain });
         }
-        // 每个国家内按通用名排序，之后筛选不会打乱顺序
         for (const arr of byCountry.values()) arr.sort((a, b) => a.name.localeCompare(b.name));
 
-        // 年份直方图
         yearMin = Math.min(...list.map(s => s.year));
         yearMax = Math.max(...list.map(s => s.year));
         binStart = Math.floor(yearMin / BIN) * BIN;
@@ -137,11 +96,10 @@ const AnimalCards = (() => {
         if (list.length) TimeFilter.setDomain([yearMin, yearMax]);
       })
       .catch(err => { loadError = err; })
-      .finally(refresh);   // 无论成功失败都刷新一次（用户可能已经点进了某个国家）
+      .finally(refresh);
     return loading;
   }
 
-  /** 读取详情数据。重复调用返回同一个 Promise；失败后下次调用会重试。 */
   function loadDetail() {
     if (detailLoading) return detailLoading;
     detailLoading = fetch(DETAIL_URL)
@@ -157,30 +115,27 @@ const AnimalCards = (() => {
   }
 
   const byContinent = name => TimeFilter.filter(byContinentMap.get(name) || []);
-  /** 某国家的全部物种（供统计图使用）；数据未加载完时返回空数组 */
   const speciesOf = name => TimeFilter.filter(byCountry.get(name) || []);
-  // allSpecies is the immutable full-data overview, filteredSpecies the active subset.
+  // allSpecies is unfiltered
   const allSpecies = () => allList;
   const filteredSpecies = () => TimeFilter.filter(allList);
   const isReady = () => ready;
-  const getLoadError = () => loadError;     // 加载失败时的 Error，否则 null
+  const getLoadError = () => loadError;
   const setContinentColors = colors => { continentColors = colors; };
-  const findSpecies = id => (byCountry.get(country) || []).find(s => s.id === id) || allList.find(s => s.id === id);   // 弹出卡片的物种不一定属于当前国家
+  const findSpecies = id => (byCountry.get(country) || []).find(s => s.id === id) || allList.find(s => s.id === id);
 
-  /* ------------------------------ 交互 ------------------------------ */
+  /* Events */
 
   function bindControls() {
     $("search").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); refresh(); });
     $("filter").addEventListener("change", e => { status = e.target.value; refresh(); });
 
     wireCards($("cards"), true);
-    // 弦图里点物种弹出的单张卡片：同样的详情，但不能收起
     const pop = $("card-pop");
     wireCards(pop.querySelector(".pop-body"), false);
     pop.querySelector(".pop-close").addEventListener("click", hideCard);
   }
 
-  /** 弹出一张展开的动物卡片（弦图的共享物种清单用） */
   function showCard(sp) {
     if (!TimeFilter.matches(sp)) return;
     const pop = $("card-pop");
@@ -191,19 +146,16 @@ const AnimalCards = (() => {
   }
   function hideCard() { $("card-pop").hidden = true; }
 
-  /**
-   * 给一个卡片容器绑定点击/键盘/展开详情事件（事件委托，重绘后不需要重新绑定）。
-   * canToggle=false 时卡片头部不响应点击（弹出卡片始终展开）。
-   */
+  /** Delegated card events */
   function wireCards(box, canToggle) {
     box.addEventListener("click", e => {
-      const treeBtn = e.target.closest(".show-tree");        // "Show in the tree" 按钮：在地图左上角的树里定位
+      const treeBtn = e.target.closest(".show-tree");
       if (treeBtn) {
         const sp = findSpecies(Number(treeBtn.closest(".card").dataset.id));
         if (sp) MammalTree.show(sp);
         return;
       }
-      if (!canToggle || e.target.closest(".detail, a")) return;          // 点详情内部或链接不收起
+      if (!canToggle || e.target.closest(".detail, a")) return;
       const el = e.target.closest(".card");
       if (el) toggle(el);
     });
@@ -213,13 +165,12 @@ const AnimalCards = (() => {
         toggle(e.target.closest(".card"));
       }
     });
-    // "More details" 展开时才去加载那 5 MB 的详情文件。toggle 事件不冒泡，所以要在捕获阶段监听
+    // Toggle does not bubble
     box.addEventListener("toggle", e => {
       if (e.target.classList && e.target.classList.contains("more") && e.target.open) fillMore(e.target.closest(".card"));
     }, true);
   }
 
-  /** 切换国家：重置搜索、筛选和展开状态，然后渲染 */
   function setCountry(name) {
     country = name;
     query = ""; status = ""; openId = null;
@@ -228,12 +179,11 @@ const AnimalCards = (() => {
     $("cards").scrollTop = 0;
   }
 
-  /** 展开/收起一张卡片。直接改 DOM，不重绘列表，滚动位置不会跳。 */
   function toggle(el) {
     const id = Number(el.dataset.id);
     const prev = openId !== null && $("cards").querySelector(`.card[data-id="${openId}"]`);
     if (prev) close(prev);
-    if (openId === id) { openId = null; return; }          // 再点一次 = 收起
+    if (openId === id) { openId = null; return; }
     openId = id;
     open(el);
   }
@@ -244,7 +194,7 @@ const AnimalCards = (() => {
     const sp = findSpecies(Number(el.dataset.id));
     if (!sp) return;
     el.querySelector(".detail").innerHTML = visualHtml(sp);
-    MammalTree.highlight(sp);          // 如果左上角的树是打开的，让它同步定位到这个物种
+    MammalTree.highlight(sp);
   }
 
   function close(el) {
@@ -252,7 +202,6 @@ const AnimalCards = (() => {
     el.querySelector(".card-head").setAttribute("aria-expanded", "false");
   }
 
-  /** 展开 "More details"：先显示列表里已有的部分，详情文件到了再补全 */
   function fillMore(el) {
     const sp = findSpecies(Number(el.dataset.id));
     const body = el.querySelector(".more-body");
@@ -263,9 +212,8 @@ const AnimalCards = (() => {
     }
   }
 
-  /* ------------------------------ 列表渲染 ------------------------------ */
+  /* List */
 
-  /** 按当前国家、搜索词、筛选值重新渲染列表和数量 */
   function refresh() {
     if (country === null) return;
     const box = $("cards"), count = $("panel-count");
@@ -291,7 +239,6 @@ const AnimalCards = (() => {
     else if (!list.length) box.innerHTML = message("No mammals match your search.");
     else {
       box.innerHTML = list.map(card).join("");
-      // 重绘后，如果展开的那张还在列表里，保持展开
       const el = openId !== null && box.querySelector(`.card[data-id="${openId}"]`);
       if (el) open(el); else openId = null;
     }
@@ -309,10 +256,7 @@ const AnimalCards = (() => {
 
   const isExtinct = sp => sp.extinct === 1 || sp.iucn === "EX" || sp.iucn === "EW";
 
-  /**
-   * 保护等级"风险阶梯"：7 个小色块从 LC（绿）到 EX（黑），当前等级点亮并加高，其余淡化。
-   * 位置本身就表达了严重程度，不依赖颜色；DD / NE 没有结论，显示为虚线的 "?"。
-   */
+  /** IUCN scale meter */
   function meter(code) {
     const title = `${IUCN_LABEL[code] || code} (${code})`;
     const idx = SCALE.indexOf(code);
@@ -321,9 +265,8 @@ const AnimalCards = (() => {
       SCALE.map((k, i) => `<i class="iucn-${k}${i === idx ? " on" : ""}"></i>`).join("") + `</span>`;
   }
 
-  /** 单张卡片的 HTML：头部（始终可见）+ 空的详情容器（展开时填充） */
+  /** Single card */
   function card(sp) {
-    // 图标底色：按"目"取一个稳定的色相，同一个目的动物底色相同
     const hue = hash(sp.order) % 360;
     const unc = sp.uncertain
       ? `<span class="unc" title="Occurrence in this country is uncertain">?</span>` : "";
@@ -343,16 +286,15 @@ const AnimalCards = (() => {
     </div>`;
   }
 
-  /* ------------------------------ 详情：图形部分 ------------------------------ */
+  /* Details */
 
-  /** 展开后立即显示的内容：全部来自列表数据，不需要等详情文件 */
   function visualHtml(sp) {
     return `<p class="d-sci"><i>${esc(sp.sci)}</i></p>` +
       conservationHtml(sp) + treePositionHtml(sp) + rangeHtml(sp) + discoveredHtml(sp) +
       `<details class="more"><summary>More details</summary><div class="more-body"></div></details>`;
   }
 
-  /** 保护等级：带标注的完整阶梯，当前等级点亮，下方一行文字说明 */
+  /** Conservation ladder */
   function conservationHtml(sp) {
     const known = SCALE.includes(sp.iucn);
     let note = IUCN_LABEL[sp.iucn] || sp.iucn;
@@ -363,10 +305,7 @@ const AnimalCards = (() => {
     return section("Conservation", `<div class="ladder${known ? "" : " nv"}">${steps}</div><p class="note">${esc(note)}</p>`);
   }
 
-  /**
-   * 在哺乳动物树里的位置：从门到种逐级向下，每级一根条表示"占上一级的比例"，
-   * 条越短说明这个类群在上一级里越小。末尾的按钮会在地图左上角的树上定位到这个物种。
-   */
+  /** Position in the tree */
   function treePositionHtml(sp) {
     const lin = MammalTree.lineage(sp);
     if (!lin) return "";
@@ -385,7 +324,7 @@ const AnimalCards = (() => {
       `<button type="button" class="show-tree">Show in the tree <span aria-hidden="true">↖</span></button>`);
   }
 
-  /** 分布：七大洲各一个色块（颜色与地图一致），有分布的点亮，无的淡化，存疑的用虚线 */
+  /** Range */
   function rangeHtml(sp) {
     const have = new Map(sp.continents.map(c => [c.name, c]));
     const pills = CONTINENT_ORDER.map(name => {
@@ -400,7 +339,7 @@ const AnimalCards = (() => {
     return section("Range", `<div class="cpills">${pills}</div><p class="note">${n} ${n === 1 ? "country" : "countries"}</p>`);
   }
 
-  /** 命名年份：全部物种按年代的直方图，点亮本物种所在的年代 */
+  /** Description year */
   function discoveredHtml(sp) {
     const range = TimeFilter.getRange();
     const bins = range ? yearBins.map(() => 0) : yearBins;
@@ -414,23 +353,17 @@ const AnimalCards = (() => {
       `<p class="note">Described in <b>${sp.year}</b></p>`);
   }
 
-  /* ------------------------------ 详情：折叠的文字部分 ------------------------------ */
 
-  /**
-   * "More details" 里的文字内容。sp 来自列表数据（立即可用），d 来自 species_detail.json（可能还没加载完，为 null）。
-   * 没有值的小节整段省略。
-   */
+  /** "More details" text */
   function moreHtml(sp, d) {
     const out = [];
 
     if (d && d.other) out.push(section("Also known as", `<p>${d.other.map(esc).join(", ")}</p>`));
 
-    // 完整分类链（含亚目、总科、亚科等中间阶元）；详情未到时先用列表里已有的 目/科/属
     const tax = d ? d.tax : [["order", sp.order], ["family", sp.family], ["genus", sp.genus]];
     out.push(section("Full classification",
       `<dl class="tax">${tax.map(([r, v]) => `<dt>${RANK_LABEL[r]}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`));
 
-    // 生物地理区（biogeographicRealm，独立的一列，不是国家，如 Nearctic）、本国省/州、全部国家
     let dist = "";
     if (sp.realm.length) dist += `<p class="lbl">Biogeographic realms</p><p class="chips">${sp.realm.map(r => `<span class="chip alt">${esc(r)}</span>`).join("")}</p>`;
     const subs = d && d.subreg && subregions(d.subreg);
@@ -447,7 +380,6 @@ const AnimalCards = (() => {
     if (d && (d.tnotes || d.dnotes)) {
       const body = (d.tnotes ? `<p>${md(d.tnotes)}</p>` : "") + (d.dnotes ? `<p>${md(d.dnotes)}</p>` : "");
       const len = (d.tnotes || "").length + (d.dnotes || "").length;
-      // 备注可能很长：超过 250 字时再折叠一层
       out.push(section("Notes", len > 250 ? `<details><summary>Show notes</summary>${body}</details>` : body));
     }
 
@@ -467,14 +399,10 @@ const AnimalCards = (() => {
 
   const section = (title, html) => `<section><h4>${title}</h4>${html}</section>`;
 
-  /** 国家小标签；分布存疑的加 "?"，current=true 表示正是当前查看的国家 */
   const chip = (c, current = false) =>
     `<span class="chip${current ? " cur" : ""}${c.uncertain ? " unc" : ""}"${c.uncertain ? ' title="Uncertain record"' : ""}>${esc(c.name)}${c.uncertain ? " ?" : ""}</span>`;
 
-  /**
-   * 从 subregionDistribution（如 "Australia(NSW,QLD)|Indonesia(Papua)"）里取出当前国家的部分。
-   * 该字段用的是 MDD 原国家名，与地图名不一致的少数国家（如 United States）取不到，直接不显示。
-   */
+  /** Subregions for current country */
   function subregions(raw) {
     for (const part of raw.split("|")) {
       const m = part.trim().replace(/\?$/, "").match(/^(.+?)\((.*)\)$/);
@@ -483,17 +411,16 @@ const AnimalCards = (() => {
     return null;
   }
 
-  /* ------------------------------ 小工具 ------------------------------ */
+  /* Helpers */
 
   const message = (title, detail = "") =>
     `<div class="empty"><p>${title}</p>${detail ? `<p class="detail">${detail}</p>` : ""}</div>`;
 
-  // 转义 HTML，防止名称里的特殊字符破坏结构
   const esc = s => String(s).replace(/[&<>"']/g, c =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  // 数据里用 _学名_ 表示斜体：先转义，再把下划线包裹的部分换成 <i>
+  // _name_ means italics
   const md = s => esc(s).replace(/_([^_]+)_/g, "<i>$1</i>");
-  // 只允许 http(s) 链接，避免数据里出现 javascript: 之类
+  // Allow http(s) only
   const link = (url, text) => /^https?:\/\//i.test(url)
     ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>` : "";
   const hash = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);

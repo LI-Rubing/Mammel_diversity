@@ -1,7 +1,4 @@
-/* Authority timeline: top credited naming authorities / teams in MDD v2.5.
- * x = description year, rows = authority, bubble area = count, bar length = total.
- * Author strings are used as credited (joint authorships remain one label).
- */
+/* Naming authority timeline */
 const AuthorityTimeline = (() => {
   const $ = id => document.getElementById(id);
   const fmt = n => n.toLocaleString("en-US");
@@ -16,8 +13,7 @@ const AuthorityTimeline = (() => {
   let maxBubbleByStep = new Map();
   let dataReference = null;
 
-  // Counts the accepted species in the supplied subset. A joint author string
-  // is deliberately not split into individuals or counted more than once.
+  // Joint authorships stay one label
   function aggregate(species, size = 5) {
     if (![1, 5].includes(size)) throw new RangeError("Expected one- or five-year bins");
     const groups = new Map();
@@ -37,7 +33,7 @@ const AuthorityTimeline = (() => {
     }
     return [...groups.values()].map(author => ({
       name: author.name, total: author.total, first: author.first, last: author.last,
-      // Mean observed year within a bin keeps its point within the actual span.
+      // Place bubbles at the mean year
       points: [...author.bins.values()].map(b => ({ start: b.start, count: b.count, year: b.yearSum / b.count }))
         .sort((a, b) => a.start - b.start)
     })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
@@ -73,7 +69,6 @@ const AuthorityTimeline = (() => {
 
   function setGranularity(value) {
     granularity = value;
-    // DiscoveryStreamgraph calls refresh after it has redrawn its own chart.
   }
 
   function setOrderFocus(order, classifier) {
@@ -94,7 +89,7 @@ const AuthorityTimeline = (() => {
     const domain = TimeFilter.getDomain();
     if (!domain) return;
     if (all !== dataReference) { maxBubbleByStep = new Map(); dataReference = all; }
-    // Stable bubble-area scale for each granularity, including after filtering.
+    // Stable bubble scale
     if (!maxBubbleByStep.has(granularity)) {
       const full = aggregate(all, granularity);
       maxBubbleByStep.set(granularity, d3.max(full, a => d3.max(a.points, p => p.count)) || 1);
@@ -151,7 +146,6 @@ const AuthorityTimeline = (() => {
       .append("title").text(a => `${a.name}\n${fmt(a.total)} species · ${a.first}–${a.last}`);
     row.append("line").attr("class", "authority-span").attr("x1", a => x(a.first)).attr("x2", a => x(a.last));
 
-    // All bubbles have one hue: count is encoded by area, not colour.
     const points = row.append("g").selectAll("g.authority-point")
       .data(a => a.points.map(p => ({ ...p, name: a.name, first: a.first, last: a.last }))).join("g")
       .attr("class", "authority-point").attr("transform", p => `translate(${x(p.year)},0)`);
