@@ -1,4 +1,4 @@
-/* Global year filter */
+/* year filter, shared by all views */
 const TimeFilter = (() => {
   let domain = null;
   let range = null;

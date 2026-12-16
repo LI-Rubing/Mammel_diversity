@@ -1,4 +1,4 @@
-/* Discovery history streamgraph */
+/* streamgraph */
 const DiscoveryStreamgraph = (() => {
   const GROUPS = ["Rodentia", "Chiroptera", "Eulipotyphla", "Primates", "Artiodactyla", "Carnivora", "Other"];
   const COLORS = {
@@ -21,7 +21,7 @@ const DiscoveryStreamgraph = (() => {
   let brush = null, brushLayer = null, xScale = null;
   let dragging = false;
 
-  // Calendar-aligned bins
+  // bins
   function aggregate(species, size = 5) {
     if (![1, 5].includes(size)) throw new RangeError("Expected one- or five-year bins");
     const valid = species.filter(s => Number.isInteger(s.year));
@@ -51,7 +51,7 @@ const DiscoveryStreamgraph = (() => {
   }
 
   function samples(bins) {
-    // Extend the last bin to its right edge
+    // so the last bin has some width
     const last = bins[bins.length - 1];
     return [...bins, { ...last, start: last.end }];
   }
@@ -116,7 +116,7 @@ const DiscoveryStreamgraph = (() => {
   function syncBrush() {
     if (!brushLayer || !xScale) return;
     const range = TimeFilter.getRange();
-    // Upper brush edge is exclusive
+    // end year is inclusive, hence +1
     const pixels = range ? [xScale(range[0]), xScale(range[1] + 1)] : null;
     brushLayer.call(brush.move, pixels);
   }
@@ -124,7 +124,7 @@ const DiscoveryStreamgraph = (() => {
   function rangeFromPixels(selection) {
     if (!selection || !model) return null;
     const [left, right] = selection.map(xScale.invert);
-    // Snap to whole bins
+    // snap to bins
     const a = Math.floor((left - model.start + 1e-7) / step) * step + model.start;
     const b = Math.ceil((right - model.start - 1e-7) / step) * step + model.start - 1;
     return [Math.max(model.minYear, a), Math.min(model.maxYear, Math.max(a, b))];
@@ -184,7 +184,7 @@ const DiscoveryStreamgraph = (() => {
     axisYears(svg, x, plotBottom, ticks);
     svg.append("text").attr("class", "discovery-axis-label").attr("x", margin.left).attr("y", 13)
       .text(`Vertical thickness = species / ${step === 1 ? "year" : "5 years"}`);
-    // Scale reference
+    // little scale bar
     const unit = Math.max(1, d3.tickStep(0, maxTotal, 4));
     const sx = W - 82, sy = margin.top + 6;
     const scaleHeight = Math.abs(y(0) - y(unit));
@@ -199,7 +199,7 @@ const DiscoveryStreamgraph = (() => {
     brush = d3.brushX().extent([[margin.left, margin.top], [W - margin.right, plotBottom]])
       .on("start", event => { if (event.sourceEvent) { dragging = true; hideTip(); } })
       .on("end", event => {
-        if (!event.sourceEvent) return; // Ignore programmatic moves
+        if (!event.sourceEvent) return; // skip our own moves
         dragging = false;
         TimeFilter.setRange(rangeFromPixels(event.selection), "discovery");
         syncBrush();
@@ -226,7 +226,7 @@ const DiscoveryStreamgraph = (() => {
     svg.selectAll("*").remove();
     const width = 365, height = 145, left = 38, right = 10, top = 10, bottom = 25;
     const key = focus || "total";
-    // Shared zero baseline and y scale
+    // same y scale for all orders
     const max = focus ? d3.max(model.bins, b => d3.max(GROUPS, g => b[g])) : d3.max(model.bins, b => b.total);
     const x = d3.scaleLinear().domain([model.minYear, model.maxYear + 1]).range([left, width - right]);
     const y = d3.scaleLinear().domain([0, Math.max(1, max || 0)]).nice(3).range([height - bottom, top]);

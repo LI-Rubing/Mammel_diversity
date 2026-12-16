@@ -1,4 +1,4 @@
-/* Discovery history */
+/* discovery history */
 #topbar { gap: 16px; flex-wrap: wrap; align-items: center; }
 #topbar #chord-open { margin-right: 0; }
 #topbar #breadcrumb { min-width: 90px; }
@@ -28,7 +28,7 @@
 }
 #discovery-map-note i { width: 12px; height: 12px; border: 1px solid var(--line); background: #dcd8cd; flex: none; }
 
-/* Bottom dock */
+/* docked at the bottom */
 #discovery-panel {
   flex: none; display: flex; flex-direction: column; min-height: 0;
   height: min(57vh, 640px); border-top: 1px solid var(--line); background: var(--paper);
@@ -110,7 +110,6 @@
 .discovery-comp-number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .discovery-foot { border-top: 1px solid var(--line); margin: 10px 0 0; padding-top: 7px; color: #756d60; font-size: 10.5px; line-height: 1.4; }
 
-/* Naming authorities */
 .authority-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 7px 0 4px; }
 .authority-controls label { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--ink); }
 .authority-controls input { accent-color: var(--accent); margin: 0; }

@@ -1,4 +1,4 @@
-/* Animal cards */
+/* animal cards */
 const AnimalCards = (() => {
   const DATA_URL = "species.json";
   const DETAIL_URL = "species_detail.json";
@@ -8,7 +8,7 @@ const AnimalCards = (() => {
     CR: "Critically Endangered", EW: "Extinct in the Wild", EX: "Extinct",
     DD: "Data Deficient", NE: "Not Evaluated",
   };
-  // DD and NE are off the scale
+  // DD / NE not on the ladder
   const SCALE = ["LC", "NT", "VU", "EN", "CR", "EW", "EX"];
   const CONTINENT_ORDER = ["North America", "South America", "Europe", "Africa", "Asia", "Oceania", "Antarctica"];
   let continentColors = {};
@@ -19,7 +19,7 @@ const AnimalCards = (() => {
     subtribe: "Subtribe", genus: "Genus", subgenus: "Subgenus",
   };
 
-  // Decorative icons
+  // emoji, just for looks
   const ICON_BY_FAMILY = {
     Felidae: "🐈", Canidae: "🐕", Ursidae: "🐻", Mustelidae: "🦡", Procyonidae: "🦝",
     Phocidae: "🦭", Otariidae: "🦭", Odobenidae: "🦭",
@@ -36,7 +36,7 @@ const AnimalCards = (() => {
     Lagomorpha: "🐇", Pilosa: "🦥", Scandentia: "🐿️", Perissodactyla: "🐴", Proboscidea: "🐘",
     Sirenia: "🌊", Monotremata: "🥚",
   };
-  /* Threat range: DD as none vs. all threatened */
+  /* low = DD all safe, high = DD all threatened */
   const ASSESSED = new Set(["LC", "NT", "VU", "EN", "CR", "DD"]);
   const THREAT = new Set(["VU", "EN", "CR"]);
   const threatOf = sp => ({ a: +ASSESSED.has(sp.iucn), t: +THREAT.has(sp.iucn), d: +(sp.iucn === "DD") });
@@ -58,7 +58,7 @@ const AnimalCards = (() => {
   let loadError = null;
   let loading = null;
 
-  // Description-year histogram
+  // for the little year chart
   const BIN = 10;
   let yearMin = 1758, yearMax = 2026, binStart = 1750, yearBins = [];
 
@@ -73,7 +73,7 @@ const AnimalCards = (() => {
 
   const $ = id => document.getElementById(id);
 
-  /* Data */
+  /* data */
 
   function load() {
     if (loading) return loading;
@@ -116,7 +116,7 @@ const AnimalCards = (() => {
 
   const byContinent = name => TimeFilter.filter(byContinentMap.get(name) || []);
   const speciesOf = name => TimeFilter.filter(byCountry.get(name) || []);
-  // allSpecies is unfiltered
+  // allSpecies = everything, no year filter
   const allSpecies = () => allList;
   const filteredSpecies = () => TimeFilter.filter(allList);
   const isReady = () => ready;
@@ -124,7 +124,7 @@ const AnimalCards = (() => {
   const setContinentColors = colors => { continentColors = colors; };
   const findSpecies = id => (byCountry.get(country) || []).find(s => s.id === id) || allList.find(s => s.id === id);
 
-  /* Events */
+  /* clicks etc */
 
   function bindControls() {
     $("search").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); refresh(); });
@@ -146,7 +146,7 @@ const AnimalCards = (() => {
   }
   function hideCard() { $("card-pop").hidden = true; }
 
-  /** Delegated card events */
+  /* one listener for all cards */
   function wireCards(box, canToggle) {
     box.addEventListener("click", e => {
       const treeBtn = e.target.closest(".show-tree");
@@ -165,7 +165,7 @@ const AnimalCards = (() => {
         toggle(e.target.closest(".card"));
       }
     });
-    // Toggle does not bubble
+    // toggle doesn't bubble, so capture
     box.addEventListener("toggle", e => {
       if (e.target.classList && e.target.classList.contains("more") && e.target.open) fillMore(e.target.closest(".card"));
     }, true);
@@ -212,7 +212,7 @@ const AnimalCards = (() => {
     }
   }
 
-  /* List */
+  /* the list */
 
   function refresh() {
     if (country === null) return;
@@ -256,7 +256,7 @@ const AnimalCards = (() => {
 
   const isExtinct = sp => sp.extinct === 1 || sp.iucn === "EX" || sp.iucn === "EW";
 
-  /** IUCN scale meter */
+  /* the 7 little blocks */
   function meter(code) {
     const title = `${IUCN_LABEL[code] || code} (${code})`;
     const idx = SCALE.indexOf(code);
@@ -265,7 +265,6 @@ const AnimalCards = (() => {
       SCALE.map((k, i) => `<i class="iucn-${k}${i === idx ? " on" : ""}"></i>`).join("") + `</span>`;
   }
 
-  /** Single card */
   function card(sp) {
     const hue = hash(sp.order) % 360;
     const unc = sp.uncertain
@@ -286,7 +285,7 @@ const AnimalCards = (() => {
     </div>`;
   }
 
-  /* Details */
+  /* expanded card */
 
   function visualHtml(sp) {
     return `<p class="d-sci"><i>${esc(sp.sci)}</i></p>` +
@@ -294,7 +293,6 @@ const AnimalCards = (() => {
       `<details class="more"><summary>More details</summary><div class="more-body"></div></details>`;
   }
 
-  /** Conservation ladder */
   function conservationHtml(sp) {
     const known = SCALE.includes(sp.iucn);
     let note = IUCN_LABEL[sp.iucn] || sp.iucn;
@@ -305,7 +303,7 @@ const AnimalCards = (() => {
     return section("Conservation", `<div class="ladder${known ? "" : " nv"}">${steps}</div><p class="note">${esc(note)}</p>`);
   }
 
-  /** Position in the tree */
+  /* where it sits in the tree */
   function treePositionHtml(sp) {
     const lin = MammalTree.lineage(sp);
     if (!lin) return "";
@@ -324,7 +322,6 @@ const AnimalCards = (() => {
       `<button type="button" class="show-tree">Show in the tree <span aria-hidden="true">↖</span></button>`);
   }
 
-  /** Range */
   function rangeHtml(sp) {
     const have = new Map(sp.continents.map(c => [c.name, c]));
     const pills = CONTINENT_ORDER.map(name => {
@@ -339,7 +336,6 @@ const AnimalCards = (() => {
     return section("Range", `<div class="cpills">${pills}</div><p class="note">${n} ${n === 1 ? "country" : "countries"}</p>`);
   }
 
-  /** Description year */
   function discoveredHtml(sp) {
     const range = TimeFilter.getRange();
     const bins = range ? yearBins.map(() => 0) : yearBins;
@@ -354,7 +350,7 @@ const AnimalCards = (() => {
   }
 
 
-  /** "More details" text */
+  /* the text part */
   function moreHtml(sp, d) {
     const out = [];
 
@@ -402,7 +398,7 @@ const AnimalCards = (() => {
   const chip = (c, current = false) =>
     `<span class="chip${current ? " cur" : ""}${c.uncertain ? " unc" : ""}"${c.uncertain ? ' title="Uncertain record"' : ""}>${esc(c.name)}${c.uncertain ? " ?" : ""}</span>`;
 
-  /** Subregions for current country */
+  /* states/provinces */
   function subregions(raw) {
     for (const part of raw.split("|")) {
       const m = part.trim().replace(/\?$/, "").match(/^(.+?)\((.*)\)$/);
@@ -411,16 +407,16 @@ const AnimalCards = (() => {
     return null;
   }
 
-  /* Helpers */
+  /* small helpers */
 
   const message = (title, detail = "") =>
     `<div class="empty"><p>${title}</p>${detail ? `<p class="detail">${detail}</p>` : ""}</div>`;
 
   const esc = s => String(s).replace(/[&<>"']/g, c =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  // _name_ means italics
+  // _x_ -> italic
   const md = s => esc(s).replace(/_([^_]+)_/g, "<i>$1</i>");
-  // Allow http(s) only
+  // no javascript: links
   const link = (url, text) => /^https?:\/\//i.test(url)
     ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${text}</a>` : "";
   const hash = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);

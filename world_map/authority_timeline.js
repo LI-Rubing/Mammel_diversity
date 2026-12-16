@@ -1,4 +1,4 @@
-/* Naming authority timeline */
+/* authority timeline */
 const AuthorityTimeline = (() => {
   const $ = id => document.getElementById(id);
   const fmt = n => n.toLocaleString("en-US");
@@ -13,7 +13,7 @@ const AuthorityTimeline = (() => {
   let maxBubbleByStep = new Map();
   let dataReference = null;
 
-  // Joint authorships stay one label
+  // don't split co-authors
   function aggregate(species, size = 5) {
     if (![1, 5].includes(size)) throw new RangeError("Expected one- or five-year bins");
     const groups = new Map();
@@ -33,7 +33,7 @@ const AuthorityTimeline = (() => {
     }
     return [...groups.values()].map(author => ({
       name: author.name, total: author.total, first: author.first, last: author.last,
-      // Place bubbles at the mean year
+      // bubble at the mean year
       points: [...author.bins.values()].map(b => ({ start: b.start, count: b.count, year: b.yearSum / b.count }))
         .sort((a, b) => a.start - b.start)
     })).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
@@ -89,7 +89,7 @@ const AuthorityTimeline = (() => {
     const domain = TimeFilter.getDomain();
     if (!domain) return;
     if (all !== dataReference) { maxBubbleByStep = new Map(); dataReference = all; }
-    // Stable bubble scale
+    // keep bubble sizes comparable
     if (!maxBubbleByStep.has(granularity)) {
       const full = aggregate(all, granularity);
       maxBubbleByStep.set(granularity, d3.max(full, a => d3.max(a.points, p => p.count)) || 1);

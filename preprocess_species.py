@@ -1,4 +1,4 @@
-"""Build species.json and species_detail.json from the MDD CSV."""
+"""MDD csv -> json for the web page"""
 import csv
 import json
 import re
@@ -15,7 +15,7 @@ ALIAS_FILE = ROOT / "world_map" / "country_alias.json"
 GEO_URL = ("https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/"
            "geojson/ne_110m_admin_0_countries.geojson")
 
-# MDD country name to map name
+# fix names that differ from the map
 COUNTRY_ALIAS = json.loads(ALIAS_FILE.read_text(encoding="utf-8"))
 
 CONTINENT_ALIAS = {"Oceania (Continent)": "Oceania"}
@@ -24,13 +24,13 @@ IUCN_VALID = {"LC", "NT", "VU", "EN", "CR", "EX", "EW", "DD", "NE"}
 
 
 def clean(v):
-    """Treat NA and empty as missing."""
+    """NA or empty -> None"""
     v = (v or "").strip()
     return None if v in ("", "NA") else v
 
 
 def split_multi(v, alias=None):
-    """Split a "|" field; "?" marks uncertainty."""
+    """split on |, "?" means not sure"""
     v = clean(v)
     if not v:
         return []
@@ -48,7 +48,7 @@ def split_multi(v, alias=None):
 
 
 def clean_iucn(v):
-    """First word of the IUCN value."""
+    """drop the "(as ...)" part"""
     m = re.match(r"\s*(\w+)", v or "")
     code = m.group(1).upper() if m else "NE"
     return code if code in IUCN_VALID else "NE"
@@ -59,7 +59,7 @@ RANKS = ["subclass", "infraclass", "magnorder", "superorder", "order", "suborder
 
 
 def build_detail(row):
-    """Fields shown only in card details."""
+    """extra stuff for the detail view"""
     d = {}
     g = lambda k: clean(row[k])
 
@@ -81,7 +81,6 @@ def build_detail(row):
 
 
 def load_map_names():
-    """Country names from the map."""
     try:
         with urllib.request.urlopen(GEO_URL, timeout=30) as r:
             geo = json.load(r)

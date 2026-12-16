@@ -1,9 +1,9 @@
-/* World map */
+/* the map */
 
-// Country borders
+// borders (110m is enough)
 const GEO_URL = "https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_110m_admin_0_countries.geojson";
 
-// Keys match GeoJSON CONTINENT
+// names must match the geojson
 const CONTINENTS = {
   "Africa":        { color: "#c9a56b" },
   "Asia":          { color: "#b5785a" },
@@ -14,7 +14,7 @@ const CONTINENTS = {
   "Antarctica":    { color: "#b9c2c9" },
 };
 
-// Current view
+// where we are
 const state = {
   level: "world",
   continent: null,
@@ -30,7 +30,6 @@ const g = svg.append("g");
 const tooltip = d3.select("#tooltip");
 const wrap = document.getElementById("map-wrap");
 
-// Load map data
 d3.json(GEO_URL).then(geo => {
   countries = geo.features
     .filter(f => CONTINENTS[f.properties.CONTINENT])
@@ -41,21 +40,19 @@ d3.json(GEO_URL).then(geo => {
     .attr("class", "country")
     .on("mouseenter", onEnter)
     .on("mousemove", e => {
-      // Tooltip follows mouse
       const [x, y] = d3.pointer(e, wrap);
       tooltip.style("left", x + 14 + "px").style("top", y + 14 + "px");
     })
     .on("mouseleave", onLeave)
     .on("click", onClick);
 
-  // Refit on resize
+  // panel opens -> map gets narrower
   new ResizeObserver(() => layout(false)).observe(wrap);
 
   update(false);
 });
 
 
-/** Fit projection and redraw */
 function layout(animate) {
   W = wrap.clientWidth; H = wrap.clientHeight;
   if (!W || !H || !countries.length) return;
@@ -69,7 +66,7 @@ function layout(animate) {
   applyTransform(animate);
 }
 
-/** Bounds without tiny outlying islands */
+/* ignore tiny islands, else zoom is off */
 function mainBounds(features) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const f of features) {
@@ -86,7 +83,7 @@ function mainBounds(features) {
   return [[x0, y0], [x1, y1]];
 }
 
-/** Zoom for current level */
+/* how far to zoom */
 function targetTransform() {
   if (state.level === "world") return d3.zoomIdentity;
 
@@ -110,9 +107,9 @@ function applyTransform(animate) {
   else g.interrupt().attr("transform", str);
 }
 
-/* Navigation */
+/* moving between levels */
 
-// Neighbours get different colours
+// colors for countries
 const COUNTRY_PALETTE = [
   "#d98b73",
   "#e2b55a",
@@ -124,7 +121,7 @@ const COUNTRY_PALETTE = [
   "#d4849a",
 ];
 
-/** Graph colouring */
+/* no two neighbours same color */
 function assignCountryColors(features) {
   const owners = new Map();
   features.forEach((f, i) => {
@@ -136,11 +133,11 @@ function assignCountryColors(features) {
       } else c.forEach(walk);
     })(f.geometry.coordinates);
   });
-  // Shared border points mean neighbours
+  // same point = neighbours
   const adj = features.map(() => new Set());
   for (const s of owners.values()) for (const a of s) for (const b of s) if (a !== b) adj[a].add(b);
 
-  // Greedy colouring
+  // greedy is fine here
   const used = new Array(COUNTRY_PALETTE.length).fill(0);
   const order = d3.range(features.length).sort((a, b) => adj[b].size - adj[a].size);
   for (const i of order) {
@@ -153,7 +150,7 @@ function assignCountryColors(features) {
   }
 }
 
-/* Highlight */
+/* highlight stuff */
 let timeCountryCounts = new Map(), timeContinentCounts = new Map();
 
 function refreshMapTime() {
@@ -176,10 +173,10 @@ let highlight = null;
 
 function highlightCountries(spec) {
   highlight = spec && ((spec.countries && spec.countries.size) || (spec.continents && spec.continents.size)) ? spec : null;
-  if (countries.length) paint();      // Repaint only, keep the panel
+  if (countries.length) paint();      // don't call update() here, it resets the cards
 }
 
-/** Context for the chord diagram */
+/* used by chord */
 function atlasContext() {
   return {
     continent: state.continent,
@@ -190,7 +187,6 @@ function atlasContext() {
   };
 }
 
-/** Refresh the view */
 function update(animate = true) {
   document.body.classList.toggle("country-view", state.level === "country");
   document.getElementById("panel").setAttribute("aria-hidden", state.level !== "country");
@@ -207,7 +203,7 @@ function update(animate = true) {
   RealmChord.refresh();
 }
 
-/** Country fill */
+/* colors */
 function paint() {
   const activeRange = TimeFilter.getRange();
   document.getElementById("discovery-map-note-text").textContent = highlight
@@ -243,10 +239,10 @@ function goBack() {
   else if (state.level === "continent") goWorld();
 }
 
-/* Interaction */
+/* mouse / keys */
 
 function onClick(e, d) {
-  e.stopPropagation();   // Keep ocean click from firing
+  e.stopPropagation();   // else the ocean click fires too
   if (state.level === "world") goContinent(d.continent);
   else goCountry(d);
 }
@@ -282,7 +278,6 @@ document.addEventListener("keydown", e => {
   } else goBack();
 });
 
-/* Breadcrumb */
 const countryName = d => d.properties.NAME;
 
 function renderBreadcrumb() {
@@ -300,7 +295,7 @@ function renderBreadcrumb() {
   });
 }
 
-/* Country panel */
+/* right panel */
 
 function renderPanel() {
   const d = state.country;
@@ -310,14 +305,14 @@ function renderPanel() {
   CountryCharts.setCountry(countryName(d));
 }
 
-AnimalCards.load().then(refreshMapTime);            // Startup
+AnimalCards.load().then(refreshMapTime);            // kick off
 AnimalCards.bindControls();
 CountryCharts.bind();
 MammalTree.init();
 RealmChord.init();
 AnimalCards.setContinentColors(Object.fromEntries(Object.entries(CONTINENTS).map(([k, v]) => [k, v.color])));
 
-// Tree refreshes before cards
+// tree first, cards need it
 TimeFilter.subscribe(MammalTree.refreshTime);
 TimeFilter.subscribe(AnimalCards.refreshTime);
 TimeFilter.subscribe(CountryCharts.refreshTime);

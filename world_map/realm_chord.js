@@ -1,4 +1,4 @@
-/* Shared species chord diagram */
+/* chord diagram */
 const RealmChord = (() => {
   const TOP = 10;
   const R = 128, R_IN = 116;
@@ -14,9 +14,9 @@ const RealmChord = (() => {
   const $ = id => document.getElementById(id);
   const fmt = n => n.toLocaleString();
 
-  /* Data */
+  /* data */
 
-  /** Arcs depend on map level */
+  /* continents or countries, depends on the map */
   function context(species) {
     const ctx = atlasContext();
     if (!ctx.continent)
@@ -43,7 +43,7 @@ const RealmChord = (() => {
       const rs = all.filter(r => byName.has(r)).sort((a, b) => byName.get(a).i - byName.get(b).i);
       if (rs.length) n++;
       for (const r of rs) byName.get(r).total++;
-      // Found nowhere else
+      // only here
       if (all.length === 1 && rs.length === 1) byName.get(rs[0]).only++;
       for (let i = 0; i < rs.length; i++)
         for (let j = i + 1; j < rs.length; j++) {
@@ -55,7 +55,7 @@ const RealmChord = (() => {
     return { ...ctx, groups, byName, pairs: [...pairs.values()].sort((x, y) => y.species.length - x.species.length), n };
   }
 
-  /** Arc and ribbon angles */
+  /* angles */
   function layout({ level, groups, pairs }) {
     const shown = groups.filter(r => r.total > 0);
     for (const r of shown) {
@@ -84,7 +84,6 @@ const RealmChord = (() => {
     return { arcs: shown, ribbons: pairs };
   }
 
-  /* Drawing */
 
   function draw() {
     if (!AnimalCards.isReady()) {
@@ -107,7 +106,7 @@ const RealmChord = (() => {
       : `The ${arcs.length} countries with the most species${data.rest > 0 ? ` (${data.rest} smaller ones not drawn)` : ""}. Ribbon width = species living in both.`;
 
     const ribbon = d3.ribbon().radius(R_IN - 2);
-    g.append("g").selectAll("path").data([...ribbons].reverse()).join("path")   // Thin ribbons on top
+    g.append("g").selectAll("path").data([...ribbons].reverse()).join("path")   // thin ones on top so you can click them
       .attr("class", "ribbon")
       .attr("d", p => ribbon({ source: p.ends[p.a], target: p.ends[p.b] }))
       .attr("fill", ribbonColor)
@@ -160,7 +159,6 @@ const RealmChord = (() => {
     info(data ? `${fmt(data.n)} species${years ? ` described ${years[0]}–${years[1]}` : ""}. Hover an arc or a ribbon; click a ribbon for details.` : "");
   }
 
-  /* Selection */
 
   function select(key) {
     selected = selected === key ? null : key;
@@ -204,7 +202,7 @@ const RealmChord = (() => {
     box.replaceChildren(head, el("p", "chord-note", `Map: the two ${data.level === "world" ? "continents" : "countries"} are highlighted, everything else is grey. Click a species for its card; the dot shows IUCN status.`), ul);
   }
 
-  /** All pairs as a list */
+  /* list, for the hairline ribbons */
   function renderTable() {
     const t = $("chord-table");
     t.replaceChildren(...data.pairs.map(p => {
@@ -216,7 +214,7 @@ const RealmChord = (() => {
     }));
   }
 
-  /* Year brush */
+  /* year brush */
 
   function buildBrush() {
     built = true;
@@ -242,7 +240,7 @@ const RealmChord = (() => {
     };
     const brush = d3.brushX().extent([[0, 0], [HW, HH - 14]])
       .on("end", e => {
-        if (!e.sourceEvent) return; // Ignore programmatic moves
+        if (!e.sourceEvent) return; // skip our own moves
         let range = null;
         if (e.selection) {
           const [left, right] = e.selection.map(x.invert);
@@ -262,7 +260,6 @@ const RealmChord = (() => {
     syncTimeBrush();
   }
 
-  /* Open and close */
 
   const currentKey = () => { const c = atlasContext(); return `${c.continent}|${c.country}`; };
 

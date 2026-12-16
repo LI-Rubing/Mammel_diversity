@@ -1,4 +1,4 @@
-/* Country charts */
+/* charts tab */
 const CountryCharts = (() => {
   const IUCN_ORDER = ["LC", "NT", "VU", "EN", "CR", "EW", "EX", "DD", "NE"];
   const THREATENED = ["VU", "EN", "CR"];
@@ -15,13 +15,11 @@ const CountryCharts = (() => {
   const pct = (v, total) => !total ? "0%" : (v && Math.round(100 * v / total) === 0 ? "<1%" : Math.round(100 * v / total) + "%");
   const isThreatened = sp => THREATENED.includes(sp.iucn);
 
-  /** Uncertain records */
   const uncertainNote = species => {
     const n = species.filter(s => s.uncertain).length;
     return n ? `Includes ${n} species whose occurrence in this country is uncertain.` : null;
   };
 
-  /** Threat range row */
   function rangeRow(label, members, cls, head, c, isOther) {
     const r = AnimalCards.threatRange(members);
     return {
@@ -31,7 +29,7 @@ const CountryCharts = (() => {
     };
   }
 
-  /** Order, family, genus drill-down */
+  /* order > family > genus */
   function taxonView(species, { path, showAll }, cfg) {
     const level = path.length;
     const rank = TAXON_RANKS[level];
@@ -133,7 +131,6 @@ const CountryCharts = (() => {
     },
   ];
 
-  /* State */
   let country = null;
   let chartId = CHARTS[0].id;
   let pathOf = {};
@@ -152,7 +149,6 @@ const CountryCharts = (() => {
     return e;
   }
 
-  /* Tabs */
 
   function bind() {
     document.querySelectorAll("#tabs button").forEach(btn => btn.addEventListener("click", () => {
@@ -177,7 +173,6 @@ const CountryCharts = (() => {
     $("chart-body").scrollTop = 0;
   }
 
-  /* Render */
 
   function render() {
     if (country === null || $("panel").dataset.tab !== "charts") return;
@@ -194,7 +189,7 @@ const CountryCharts = (() => {
 
     const chart = CHARTS.find(c => c.id === chartId);
     const { title, intro, rows, crumbs, grouped, note } = chart.view(species, { path: pathOf[chartId] || [], showAll });
-    // "Other" is a sum, so no bar
+    // no bar for "Other", it would dwarf the rest
     const max = Math.max(...rows.filter(r => r.cls !== "other" && r.range === undefined).map(r => r.value), 1);
     const drillable = rows.some(r => r.drill);
 
@@ -238,7 +233,6 @@ const CountryCharts = (() => {
     return bar;
   }
 
-  /** Bar row */
   function barRow(r, max, drillable) {
     const row = el("div", "crow" + (r.drill ? " drill" : ""));
     row.tabIndex = 0;
@@ -278,7 +272,7 @@ const CountryCharts = (() => {
     return row;
   }
 
-  /* Tooltip */
+  /* tooltip */
 
   function showTip(r, x, y) {
     tip.replaceChildren(el("strong", null, r.head || `${r.value} species`), ...r.tip.map(t => el("span", null, t)));

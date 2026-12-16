@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="discovery.css">
 </head>
 <body>
-  <!-- Top bar -->
+  <!-- header -->
   <header id="topbar">
     <h1>Mammal Diversity <small>ATLAS</small></h1>
     <nav id="breadcrumb" aria-label="Breadcrumb"></nav>
@@ -28,8 +28,7 @@
   </header>
 
   <main id="layout">
-    <!-- Map -->
-    <!-- Chord diagram -->
+    <!-- chord panel -->
     <aside id="chord-panel" aria-hidden="true" aria-label="Shared species">
       <div class="chord-head">
         <h2 id="chord-title">Shared species</h2>
@@ -51,7 +50,7 @@
       <div id="discovery-map-note" hidden><i aria-hidden="true"></i><span id="discovery-map-note-text">Grey: no mapped records in selected years</span></div>
       <div id="tooltip" role="tooltip"></div>
 
-      <!-- Mammal tree -->
+      <!-- the tree -->
       <div id="tree-widget" data-mode="min">
         <button id="tree-pill" type="button" title="Show the mammal family tree">
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -76,13 +75,13 @@
       </div>
     </section>
 
-    <!-- Popup card -->
+    <!-- popup card -->
     <div id="card-pop" hidden>
       <button class="pop-close" type="button" title="Close">×</button>
       <div class="pop-body"></div>
     </div>
 
-    <!-- Country panel -->
+    <!-- right panel -->
     <aside id="panel" aria-hidden="true" data-tab="species">
       <div id="panel-head">
         <div>
@@ -98,7 +97,6 @@
         <button role="tab" data-tab="charts" aria-selected="false">Charts</button>
       </div>
 
-      <!-- Species tab -->
       <div id="species-view">
       <div id="toolbar">
         <input id="search" type="search" placeholder="Search species…" autocomplete="off">
@@ -119,7 +117,6 @@
       <div id="cards"></div>
       </div>
 
-      <!-- Charts tab -->
       <div id="charts-view">
         <div id="chart-nav" class="seg"></div>
         <div id="chart-body"></div>
@@ -127,7 +124,7 @@
     </aside>
   </main>
 
-  <!-- Discovery history -->
+  <!-- discovery history -->
   <section id="discovery-panel" hidden aria-label="Discovery history">
     <div class="discovery-header">
       <div class="discovery-header-title">
@@ -202,7 +199,7 @@
     <div id="authority-tip" class="discovery-tip" role="tooltip" hidden></div>
   </section>
 
-  <!-- Scripts -->
+  <!-- order matters -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
   <script src="time_filter.js"></script>
   <script src="animal_cards.js"></script>

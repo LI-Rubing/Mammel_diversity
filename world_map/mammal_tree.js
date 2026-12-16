@@ -1,4 +1,4 @@
-/* Mammal tree */
+/* the tree */
 const MammalTree = (() => {
   const RANK_NAMES = ["Phylum", "Class", "Order", "Family", "Genus", "Species"];
   const ROW = 20;
@@ -10,23 +10,23 @@ const MammalTree = (() => {
   const DEPTH = RANK_NAMES.length - 1;
   const W = PAD_L + DEPTH * LVL + PAD_R;
   const levelX = k => PAD_L + k * LVL;
-  const BASE_OPEN = ["phylum:Chordata", "class:Mammalia"];   // Open down to orders
+  const BASE_OPEN = ["phylum:Chordata", "class:Mammalia"];   // start with orders open
 
   let root = null;
   const index = new Map();
   let open = new Set(BASE_OPEN);
   let selected = null;
   let pathKeys = new Set();
-  let pos = new Map();             // Keeps click position stable
+  let pos = new Map();             // so the view doesn't jump
   let threatView = false;
-  let mode = "min";                // min, open or big
+  let mode = "min";
 
   let widget, scroll, inner, svg, g, msg, tip;
   const $ = id => document.getElementById(id);
   const fmt = n => n.toLocaleString();
   const cut = (s, k) => s.length > k ? s.slice(0, k - 1) + "…" : s;
 
-  /* Build */
+  /* build it */
 
   function build() {
     if (root) return true;
@@ -52,7 +52,7 @@ const MammalTree = (() => {
       mk("order", o, [...fams].map(([f, gens]) =>
         mk("family", f, [...gens].map(([g, sps]) =>
           mk("genus", g, sps.map(leaf)))))));
-    // Phylum and class are constants
+    // phylum/class are hardcoded, all mammals anyway
     root = mk("phylum", "Chordata", [mk("class", "Mammalia", orders)]);
     return true;
   }
@@ -71,9 +71,8 @@ const MammalTree = (() => {
     return c ? c.map(n => ({ rank: n.rank, name: n.name, n: n.n })) : null;
   }
 
-  /* Selection */
 
-  /** Open only the selected path */
+  /* only open the path to this one */
   function select(sp, resetOpen = true) {
     const c = chain(sp);
     if (!c) return;
@@ -94,7 +93,7 @@ const MammalTree = (() => {
     if (mode !== "min") render(null, true);
   }
 
-  /* Controls */
+  /* buttons */
 
   function init() {
     widget = $("tree-widget");
@@ -145,15 +144,14 @@ const MammalTree = (() => {
     if (t !== null) msg.textContent = t;
   };
 
-  /* Drawing */
 
   const radius = d => Math.min(8.5, 4 + 1.3 * Math.log10(d.data.n));
-  /** Branch width by species count */
-  /** Colour by lower bound */
+  /* thicker = more species */
+  /* color = low end */
   const heat = v => d3.interpolateYlOrRd(0.1 + 0.9 * Math.min(v / 0.6, 1));
   const thick = n => 1 + 2.4 * Math.log10(n);
 
-  /** Redraw, root on the left */
+  /* redraw (root on the left) */
   function render(anchorKey, focus) {
     if (!build()) {
       showMsg("Loading…");
@@ -183,7 +181,7 @@ const MammalTree = (() => {
     pos = new Map();
     h.each(d => pos.set(d.data.key, { x: X(d), y: Y(d) }));
 
-    // Guides and roots
+    // guide lines + roots
     g.selectAll("*").remove();
     const bg = g.append("g");
     for (let k = 0; k <= DEPTH; k++)
@@ -195,7 +193,6 @@ const MammalTree = (() => {
     bg.append("path").attr("class", "tl-link root").attr("stroke-width", w0)
       .attr("d", `M${rx},${ry} L${rx - 40},${ry}`);
 
-    // Branches
     const lg = g.append("g");
     lg.selectAll("path").data(h.links().sort((a, b) => b.target.data.n - a.target.data.n)).join("path")
       .attr("class", d => "tl-link" + (pathKeys.has(d.source.data.key) && pathKeys.has(d.target.data.key) ? " hl" : ""))
@@ -205,7 +202,6 @@ const MammalTree = (() => {
         return `M${px},${py} C${mx},${py} ${mx},${cy} ${cx},${cy}`;
       });
 
-    // Nodes
     const node = g.append("g").selectAll("g.tl-node").data(h.descendants(), d => d.data.key).join("g")
       .attr("class", "tl-node")
       .attr("transform", d => `translate(${X(d)},${Y(d)})`)
@@ -223,7 +219,6 @@ const MammalTree = (() => {
       .style("fill", d => d.data.rank === "species" ? `var(--iucn-${d.data.iucn})`
         : threatView && d.data.range ? heat(d.data.range.lo) : null);
 
-    // Labels
     node.append("text")
       .attr("class", d => "tl-t" + (pathKeys.has(d.data.key) ? " hl" : ""))
       .attr("text-anchor", d => d.children ? "end" : "start")
@@ -237,7 +232,7 @@ const MammalTree = (() => {
           t.append("tspan").attr("class", "tl-r").attr("dx", 5).text(AnimalCards.rangeText(d.data.range));
       });
 
-    // Scroll
+    // keep scroll sane
     if (oldY !== null && pos.has(anchorKey)) {
       scroll.scrollTop = oldTop + (pos.get(anchorKey).y - oldY);
     } else if (focus && selected !== null && pos.has("species:" + selected)) {
@@ -262,7 +257,7 @@ const MammalTree = (() => {
     render(dt.key, false);
   }
 
-  /* Tooltip */
+  /* tooltip */
 
   function el(tag, text) {
     const e = document.createElement(tag);
