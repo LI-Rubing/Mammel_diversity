@@ -34,6 +34,7 @@ d3.json(GEO_URL).then(geo => {
   countries = geo.features
     .filter(f => CONTINENTS[f.properties.CONTINENT])
     .map(f => Object.assign(f, { continent: f.properties.CONTINENT }));
+  mergeInto("China", "Taiwan");
   assignCountryColors(countries);
 
   g.selectAll("path").data(countries).join("path")
@@ -52,6 +53,16 @@ d3.json(GEO_URL).then(geo => {
   update(false);
 });
 
+
+// draw two map shapes as one country
+function mergeInto(target, part) {
+  const a = countries.find(f => f.properties.NAME === target);
+  const b = countries.find(f => f.properties.NAME === part);
+  if (!a || !b) return;
+  const polys = ({ type, coordinates }) => type === "Polygon" ? [coordinates] : coordinates;
+  a.geometry = { type: "MultiPolygon", coordinates: [...polys(a.geometry), ...polys(b.geometry)] };
+  countries = countries.filter(f => f !== b);
+}
 
 function layout(animate) {
   W = wrap.clientWidth; H = wrap.clientHeight;
